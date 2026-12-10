@@ -4,6 +4,8 @@ import { buildCity } from './city.js';
 import { Car } from './car.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
+import { Animals } from './animals.js';
+import { MODELS } from './models.js';
 
 const SKY_TOP = 0x4f9be8;
 const SKY_HORIZON = 0xcfe5f5;
@@ -56,12 +58,74 @@ scene.add(sun, sun.target);
 const map = await loadMap();
 const world = buildCity(scene, map);
 const input = new Input();
-const car = new Car(scene);
+const car = new Car(scene, localStorage.getItem('model') || MODELS[0].id);
 car.reset(world.spawn.position, world.spawn.heading);
 const hud = new Hud(world, map);
+const animals = new Animals(scene, world);
+animals.populate(car.pos.x, car.pos.z);
 
 camera.position.copy(car.pos).add(new THREE.Vector3(0, 5, -10));
 document.getElementById('loading').remove();
+
+// ---------- Меню выбора модели ----------
+const menuEl = document.getElementById('menu');
+const hudEl = document.getElementById('hud');
+const nameEl = document.getElementById('model-name');
+const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false };
+let mode = 'menu';
+
+function showModelName() {
+  nameEl.textContent = MODELS.find((m) => m.id === car.modelId).name;
+}
+
+function switchModel(step) {
+  const i = MODELS.findIndex((m) => m.id === car.modelId);
+  const next = MODELS[(i + step + MODELS.length) % MODELS.length];
+  car.setModel(next.id);
+  localStorage.setItem('model', next.id);
+  showModelName();
+}
+
+function openMenu() {
+  mode = 'menu';
+  menuEl.hidden = false;
+  hudEl.hidden = true;
+  car.reset(world.spawn.position, world.spawn.heading);
+  showModelName();
+}
+
+function startGame() {
+  mode = 'play';
+  menuEl.hidden = true;
+  hudEl.hidden = false;
+  car.reset(world.spawn.position, world.spawn.heading);
+  hud.resetScore();
+  input.pressedOnce.clear();
+}
+
+// blur(): чтобы Пробел/Enter потом не "нажимали" кнопку повторно
+document.getElementById('prev').onclick = (e) => { e.currentTarget.blur(); switchModel(-1); };
+document.getElementById('next').onclick = (e) => { e.currentTarget.blur(); switchModel(1); };
+document.getElementById('play').onclick = (e) => { e.currentTarget.blur(); startGame(); };
+openMenu();
+
+function handleMenuKeys() {
+  if (input.wasPressed('ArrowLeft') || input.wasPressed('KeyA')) switchModel(-1);
+  if (input.wasPressed('ArrowRight') || input.wasPressed('KeyD')) switchModel(1);
+  if (input.wasPressed('Enter') || input.wasPressed('Space')) startGame();
+}
+
+// В меню камера медленно облетает модель
+function updateMenuCamera(time) {
+  const a = car.heading + Math.PI * 0.75 + time * 0.35;
+  camera.position.set(car.pos.x + Math.sin(a) * 9, 2.8, car.pos.z + Math.cos(a) * 9);
+  camera.lookAt(car.pos.x, 0.8, car.pos.z);
+  camera.fov = 55;
+  camera.updateProjectionMatrix();
+  sky.position.copy(camera.position);
+  sun.position.copy(car.pos).add(SUN_OFFSET);
+  sun.target.position.copy(car.pos);
+}
 
 const fwd = new THREE.Vector3();
 const desired = new THREE.Vector3();
@@ -87,9 +151,22 @@ function updateCamera(dt) {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (input.wasPressed('KeyR')) car.reset(world.spawn.position, world.spawn.heading);
-  car.update(dt, input, world);
-  updateCamera(dt);
-  hud.update(dt, car);
+  const time = clock.elapsedTime;
+
+  if (mode === 'menu') {
+    handleMenuKeys();
+    car.update(dt, IDLE, world);
+    updateMenuCamera(time);
+  } else {
+    if (input.wasPressed('Escape')) openMenu();
+    if (input.wasPressed('KeyR')) car.reset(world.spawn.position, world.spawn.heading);
+    car.update(dt, input, world);
+    for (const type of animals.update(dt, car, time)) {
+      car.chomp();
+      hud.addEat(type);
+    }
+    updateCamera(dt);
+    hud.update(dt, car, animals.list);
+  }
   renderer.render(scene, camera);
 });

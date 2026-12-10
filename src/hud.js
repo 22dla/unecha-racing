@@ -1,6 +1,7 @@
-// Интерфейс: спидометр, нитро, название улицы, очки дрифта, миникарта.
+// Интерфейс: очки, спидометр, нитро, название улицы, дрифт, всплывашки, миникарта.
 const MAP_RES = 2048;     // разрешение заранее нарисованной карты
 const MINIMAP_VIEW = 400; // сколько метров видно на миникарте
+const COMBO_TIME = 4;     // секунд между поеданиями, чтобы комбо не сбросилось
 
 export class Hud {
   constructor(world, map) {
@@ -10,11 +11,37 @@ export class Hud {
     this.status = this.el('status');
     this.street = this.el('street');
     this.drift = this.el('drift');
+    this.scoreEl = this.el('score');
+    this.popup = this.el('popup');
     this.mini = this.el('minimap').getContext('2d');
-    this.driftScore = 0;
-    this.driftShowTimer = 0;
     this.el('mapinfo').textContent = `${map.name} · ${map.source}` + (map.attribution ? ` · ${map.attribution}` : '');
     this.prerenderMap(world);
+    this.resetScore();
+  }
+
+  resetScore() {
+    this.score = 0;
+    this.eaten = 0;
+    this.combo = 0;
+    this.sinceEat = Infinity;
+    this.driftScore = 0;
+    this.driftShowTimer = 0;
+    this.popupTimer = 0;
+  }
+
+  // Вызывается, когда игрок кого-то съел
+  addEat(type) {
+    this.combo = this.sinceEat < COMBO_TIME ? this.combo + 1 : 1;
+    this.sinceEat = 0;
+    const pts = type.points * this.combo;
+    this.score += pts;
+    this.eaten++;
+    this.showPopup(`+${pts} ${type.name}!` + (this.combo > 1 ? ` ×${this.combo}` : ''));
+  }
+
+  showPopup(text) {
+    this.popup.textContent = text;
+    this.popupTimer = 1.6;
   }
 
   prerenderMap(world) {
@@ -43,9 +70,9 @@ export class Hud {
       ctx.fill();
     }
     ctx.fillStyle = '#5c6470';
-    for (const b of world.map.buildings) {
-      if (b.type === 'fence') continue;
-      path(b.pts, true);
+    for (const bl of world.map.buildings) {
+      if (bl.type === 'fence') continue;
+      path(bl.pts, true);
       ctx.fill();
     }
     for (const r of world.roads) {
@@ -57,27 +84,42 @@ export class Hud {
     this.mapCanvas = cv;
   }
 
-  update(dt, car) {
+  update(dt, car, animals) {
     this.speed.textContent = Math.round(Math.abs(car.speed) * 3.6);
     this.nitroFill.style.width = `${car.nitro * 100}%`;
     this.status.textContent = car.nitroActive ? 'НИТРО' : car.road ? '' : 'ОБОЧИНА';
     this.street.textContent = car.road?.name || '';
 
-    // Очки за дрифт
+    // Дрифт: очки копятся, пока заносит, и зачисляются, когда занос закончился
     if (car.drifting) {
-      this.driftScore += Math.abs(car.lateral) * Math.abs(car.speed) * dt * 0.5;
+      this.driftScore += Math.abs(car.lateral) * Math.abs(car.speed) * dt * 0.05;
       this.driftShowTimer = 1.5;
-    } else {
+    } else if (this.driftShowTimer > 0) {
       this.driftShowTimer -= dt;
-      if (this.driftShowTimer <= 0) this.driftScore = 0;
+      if (this.driftShowTimer <= 0) {
+        const pts = Math.round(this.driftScore);
+        if (pts > 0) {
+          this.score += pts;
+          this.showPopup(`+${pts} за дрифт`);
+        }
+        this.driftScore = 0;
+      }
     }
-    this.drift.textContent = this.driftScore > 1 ? `ДРИФТ ${Math.round(this.driftScore)}` : '';
+    this.drift.textContent = this.driftScore >= 1 ? `ДРИФТ ${Math.round(this.driftScore)}` : '';
 
-    this.drawMinimap(car);
+    this.sinceEat += dt;
+    const comboLeft = this.combo > 1 && this.sinceEat < COMBO_TIME ? ` · комбо ×${this.combo}` : '';
+    this.scoreEl.innerHTML = `ОЧКИ ${this.score}<small>съедено: ${this.eaten}${comboLeft}</small>`;
+
+    this.popupTimer -= dt;
+    this.popup.style.opacity = Math.max(0, Math.min(1, this.popupTimer * 2));
+    this.popup.style.transform = `translateX(-50%) translateY(${Math.max(0, 1.6 - this.popupTimer) * -25}px)`;
+
+    this.drawMinimap(car, animals);
   }
 
-  drawMinimap(car) {
-    const ctx = this.mini, W = 200;
+  drawMinimap(car, animals) {
+    const ctx = this.mini, W = 200, k = W / MINIMAP_VIEW;
     ctx.save();
     ctx.clearRect(0, 0, W, W);
     ctx.beginPath();
@@ -86,10 +128,21 @@ export class Hud {
     const view = MINIMAP_VIEW * this.scale;
     const cx = (car.pos.x - this.ox) * this.scale, cz = (car.pos.z - this.oz) * this.scale;
     ctx.drawImage(this.mapCanvas, cx - view / 2, cz - view / 2, view, view, 0, 0, W, W);
-    // Стрелка машины
+
+    // Животные — жёлтые точки
+    ctx.fillStyle = '#ffd21f';
+    for (const a of animals) {
+      const px = W / 2 + (a.x - car.pos.x) * k, pz = W / 2 + (a.z - car.pos.z) * k;
+      if (px < 0 || pz < 0 || px > W || pz > W) continue;
+      ctx.beginPath();
+      ctx.arc(px, pz, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Стрелка игрока
     ctx.translate(W / 2, W / 2);
     ctx.rotate(Math.PI - car.heading);
-    ctx.fillStyle = '#ff6a00';
+    ctx.fillStyle = '#ff3d3d';
     ctx.beginPath();
     ctx.moveTo(0, -8); ctx.lineTo(6, 7); ctx.lineTo(-6, 7);
     ctx.closePath();

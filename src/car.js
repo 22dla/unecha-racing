@@ -1,8 +1,9 @@
-import * as THREE from 'three';
+﻿import * as THREE from 'three';
+import { MODELS } from './models.js';
 
 // Аркадная физика: вперёд (vF) + боковая скорость (vR).
 // Боковая скорость гасится "сцеплением" (grip). На ручнике сцепление падает,
-// и машина уходит в занос.
+// и игрок уходит в занос. Внешний вид — в models.js.
 const MAX_SPEED = 55;        // м/с ≈ 200 км/ч
 const NITRO_MAX_SPEED = 72;  // м/с ≈ 260 км/ч
 const ACCEL = 16;
@@ -13,7 +14,7 @@ const ROLLING = 2.5;
 const STEER_RATE = 2.0;      // рад/с на малой скорости
 
 export class Car {
-  constructor(scene) {
+  constructor(scene, modelId) {
     this.pos = new THREE.Vector3();
     this.heading = 0;                 // 0 = смотрит вдоль +Z
     this.vel = new THREE.Vector2();   // (x, z) в мире
@@ -25,13 +26,26 @@ export class Car {
     this.drifting = false;
     this.road = null;
 
-    this.mesh = buildCarMesh();
-    this.body = this.mesh.getObjectByName('body');
-    this.frontPivots = this.mesh.userData.frontPivots;
-    this.wheels = this.mesh.userData.wheels;
-    this.glow = this.mesh.userData.glow;
-    scene.add(this.mesh);
+    this.scene = scene;
+    this.setModel(modelId);
   }
+
+  // Смена модели (крокодил, спорткар...) — физика остаётся той же
+  setModel(id) {
+    const def = MODELS.find((m) => m.id === id) || MODELS[0];
+    if (this.mesh) {
+      this.scene.remove(this.mesh);
+      this.mesh.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    }
+    this.modelId = def.id;
+    this.model = def.build();
+    this.mesh = this.model.mesh;
+    this.scene.add(this.mesh);
+    this.updateVisuals(0);
+  }
+
+  get reach() { return this.model.reach; }
+  chomp() { this.model.chomp(); }
 
   reset(pos, heading) {
     this.pos.copy(pos);
@@ -88,11 +102,11 @@ export class Car {
     this.speed = vF;
     this.lateral = vR;
 
-    // Движение + столкновение со зданиями (проверяем центр и нос машины)
+    // Движение + столкновение со зданиями (проверяем центр, морду и основание хвоста)
     const nx = this.pos.x + this.vel.x * dt;
     const nz = this.pos.z + this.vel.y * dt;
     const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
-    if (world.collides(nx, nz) || world.collides(nx + nfx * 2, nz + nfz * 2)
+    if (world.collides(nx, nz) || world.collides(nx + nfx * 3, nz + nfz * 3)
         || world.collides(nx - nfx * 2, nz - nfz * 2)) {
       this.vel.multiplyScalar(-0.3);
     } else {
@@ -106,69 +120,6 @@ export class Car {
   updateVisuals(dt) {
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.heading;
-    this.body.rotation.z = THREE.MathUtils.clamp(this.lateral * 0.012, -0.08, 0.08);
-    for (const p of this.frontPivots) p.rotation.y = this.steer * 0.45;
-    for (const w of this.wheels) w.rotation.x += (this.speed * dt) / 0.35;
-    this.glow.visible = this.nitroActive;
+    this.model.update(this, dt);
   }
-}
-
-function buildCarMesh() {
-  const car = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: 0xff6a00, metalness: 0.6, roughness: 0.35 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x111622, metalness: 0.9, roughness: 0.1 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.8 });
-
-  const body = new THREE.Group();
-  body.name = 'body';
-  car.add(body);
-
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 4.3), paint);
-  chassis.position.y = 0.6;
-  body.add(chassis);
-
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.45, 2.0), glass);
-  cabin.position.set(0, 1.07, -0.25);
-  body.add(cabin);
-
-  const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.35), black);
-  spoiler.position.set(0, 1.12, -2.0);
-  body.add(spoiler);
-
-  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff6d5 });
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1030 });
-  for (const s of [-0.65, 0.65]) {
-    const h = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.05), headMat);
-    h.position.set(s, 0.65, 2.16);
-    body.add(h);
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.05), tailMat);
-    t.position.set(s, 0.7, -2.16);
-    body.add(t);
-  }
-
-  // Неоновая подсветка днища, загорается при нитро
-  const glow = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, 5.6).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0xff3df0, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-  glow.position.y = 0.14;
-  glow.visible = false;
-  car.add(glow);
-
-  // Колёса
-  const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.28, 16).rotateZ(Math.PI / 2);
-  const wheels = [], frontPivots = [];
-  for (const [x, z, front] of [[-0.95, 1.35, true], [0.95, 1.35, true], [-0.95, -1.35, false], [0.95, -1.35, false]]) {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, 0.35, z);
-    const w = new THREE.Mesh(wheelGeo, black);
-    pivot.add(w);
-    car.add(pivot);
-    wheels.push(w);
-    if (front) frontPivots.push(pivot);
-  }
-
-  car.traverse((o) => { if (o.isMesh && o !== glow) o.castShadow = true; });
-  car.userData = { wheels, frontPivots, glow };
-  return car;
 }

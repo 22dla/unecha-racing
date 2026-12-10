@@ -21,16 +21,30 @@
     <p class="hint">Если надпись висит долго, запусти игру через Live Server (см. README.md), а не двойным кликом по файлу.</p>
   </div>
 
-  <div id="hud">
+  <div id="menu" hidden>
+    <h1>УНЕЧА: УЛИЧНЫЕ ГОНКИ</h1>
+    <div id="picker">
+      <button id="prev" aria-label="Предыдущая модель">◀</button>
+      <div id="model-name"></div>
+      <button id="next" aria-label="Следующая модель">▶</button>
+    </div>
+    <button id="play">ИГРАТЬ</button>
+    <p class="hint">←/→ выбрать модель · Enter начать · в игре Esc возвращает сюда<br />
+      Ешь животных на улицах ради очков. Ешь подряд и получай комбо!</p>
+  </div>
+
+  <div id="hud" hidden>
+    <div id="score"></div>
     <div id="street"></div>
     <div id="drift"></div>
+    <div id="popup"></div>
     <div id="speedo">
       <span id="speed">0</span><small>км/ч</small>
       <div id="nitro"><div id="nitro-fill"></div></div>
       <div id="status"></div>
     </div>
     <canvas id="minimap" width="200" height="200"></canvas>
-    <div id="help">W/↑ газ · S/↓ тормоз · A/D руль · Пробел ручник · Shift нитро · R респаун</div>
+    <div id="help">W/↑ газ · S/↓ тормоз · A/D руль · Пробел ручник · Shift нитро · R респаун · Esc меню</div>
     <div id="mapinfo"></div>
   </div>
 
