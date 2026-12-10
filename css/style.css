@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; font-family: "Segoe UI", Arial, sans-serif; color: #fff; }
+canvas { display: block; }
+
+#loading {
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at center, #1a1040 0%, #05060d 70%); z-index: 10; text-align: center;
+}
+#loading h1 { font-size: 48px; letter-spacing: 6px; color: #00e5ff; text-shadow: 0 0 20px #00e5ff; margin: 0 0 16px; }
+#loading .hint { opacity: .5; font-size: 13px; max-width: 420px; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#speedo { position: absolute; right: 30px; bottom: 30px; text-align: right; }
+#speed { font-size: 72px; font-weight: 800; font-style: italic; text-shadow: 0 0 12px #00e5ff; }
+#speedo small { font-size: 18px; margin-left: 6px; opacity: .8; }
+#nitro { width: 220px; height: 10px; border: 1px solid #00e5ff; margin-top: 6px; margin-left: auto; }
+#nitro-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #0077ff, #00e5ff); box-shadow: 0 0 10px #00e5ff; }
+#status { height: 22px; margin-top: 6px; color: #ffb300; font-weight: 700; letter-spacing: 2px; }
+
+#minimap { position: absolute; left: 20px; bottom: 20px; border: 2px solid #00e5ff; border-radius: 50%; background: #5f8a45; box-shadow: 0 0 14px #00e5ff55; }
+#street { position: absolute; left: 50%; top: 20px; transform: translateX(-50%); font-size: 20px; letter-spacing: 1px; text-shadow: 0 0 8px #000; }
+#drift { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); font-size: 28px; font-weight: 800; color: #ff3df0; text-shadow: 0 0 12px #ff3df0; }
+#help { position: absolute; left: 240px; bottom: 20px; font-size: 12px; opacity: .55; }
+#mapinfo { position: absolute; right: 20px; top: 16px; font-size: 12px; opacity: .55; text-align: right; }

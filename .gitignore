@@ -1,0 +1,12 @@
+# Системный мусор
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Редактор
+.vscode/*
+!.vscode/extensions.json
+
+# На будущее (если появится npm)
+node_modules/
+dist/

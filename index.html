@@ -1,0 +1,39 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Унеча: Уличные гонки</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="loading">
+    <h1>УНЕЧА: УЛИЧНЫЕ ГОНКИ</h1>
+    <p id="loading-text">Загрузка города…</p>
+    <p class="hint">Если надпись висит долго, запусти игру через Live Server (см. README.md), а не двойным кликом по файлу.</p>
+  </div>
+
+  <div id="hud">
+    <div id="street"></div>
+    <div id="drift"></div>
+    <div id="speedo">
+      <span id="speed">0</span><small>км/ч</small>
+      <div id="nitro"><div id="nitro-fill"></div></div>
+      <div id="status"></div>
+    </div>
+    <canvas id="minimap" width="200" height="200"></canvas>
+    <div id="help">W/↑ газ · S/↓ тормоз · A/D руль · Пробел ручник · Shift нитро · R респаун</div>
+    <div id="mapinfo"></div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
