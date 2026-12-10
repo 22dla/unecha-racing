@@ -3,6 +3,7 @@ import * as THREE from 'three';
 // Модели игрока. Каждая build() возвращает:
 //   mesh    — объект Three.js, смотрит вдоль +Z
 //   reach   — на каком расстоянии впереди центра "рот"/бампер (для поедания)
+//   enginePitch — высота звука мотора (1 — обычная)
 //   update(car, dt) — анимация по состоянию машины (скорость, руль, занос, нитро)
 //   chomp() — реакция на съеденное животное
 export const MODELS = [
@@ -125,6 +126,7 @@ function buildCroc() {
   return {
     mesh: croc,
     reach: 3,
+    enginePitch: 0.6, // крокодил рычит ниже
     chomp() { chompTimer = 0.3; },
     update(car, dt) {
       const move = Math.min(1, Math.abs(car.speed) / 4);
@@ -201,6 +203,7 @@ function buildCar() {
   return {
     mesh: car,
     reach: 2.4,
+    enginePitch: 1,
     chomp() {},
     update(c, dt) {
       body.rotation.z = THREE.MathUtils.clamp(c.lateral * 0.012, -0.08, 0.08);

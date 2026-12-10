@@ -4,7 +4,7 @@
 //
 // Формат карты в игре (метры, X — восток, Z — юг):
 //   roads:     [{ kind, w, name, surface: 'asphalt'|'dirt', pts: [[x, z], ...] }]
-//   buildings: [{ h, pts, type?: 'house'|'shed'|'fence', roof?: 'gable' }]
+//   buildings: [{ h, pts, type?: 'house'|'shed', roof?: 'gable' }]
 //   railways:  [{ pts }]           waterways: [{ w, pts }]
 //   areas:     [{ kind: 'forest'|'water'|'park'|..., pts }]
 //   trees:     [[x, z, scale]]

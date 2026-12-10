@@ -1,10 +1,10 @@
 // Достраивает город там, где в OpenStreetMap пусто:
-// частные дома с крышами, заборы с калитками, сараи, деревья в огородах, леса и парки.
+// частные дома с крышами, сараи, деревья в огородах, леса и парки.
 // Чтобы ничего не налезало друг на друга, используется сетка занятости 2×2 м.
 import { distToSegment, orientedRect, polygonArea, pointInPolygon, computeBounds, mulberry32 } from './geom.js';
 
 const CELL = 2;
-const ROAD = 1, BUILD = 2, NOBUILD = 4, FENCE = 8;
+const ROAD = 1, BUILD = 2, NOBUILD = 4;
 
 // Вдоль каких улиц строим частный сектор
 const HOUSE_ROADS = new Set(['residential', 'living_street', 'unclassified', 'tertiary', 'secondary']);
@@ -60,43 +60,18 @@ export function populate(map) {
           const [cx, cz] = at(along, front + hd / 2);
 
           const probe = orientedRect(cx, cz, ux, uz, nx, nz, hw + 5, hd + 5);
-          if (occ.polyFree(probe, ROAD | BUILD | NOBUILD | FENCE)) {
+          if (occ.polyFree(probe, ROAD | BUILD | NOBUILD)) {
             const house = orientedRect(cx, cz, ux, uz, nx, nz, hw, hd);
             occ.markPoly(house, BUILD);
             buildings.push({ type: 'house', roof: 'gable', h: 3 + rand() * 0.8, pts: house });
             houseCount++;
-
-            // Забор вдоль улицы с проёмом под ворота
-            const fo = r.w / 2 + 2.2;
-            const gate = Math.min(Math.max(along + hw / 2 + 0.5, t + 1), t + plotW - 4.5);
-            addFence(t + 0.3, gate);
-            addFence(gate + 3.5, t + plotW - 0.3);
-
-            function addFence(s, e) {
-              // Режем забор на куски, которые не залезают на дороги и чужие дома
-              let runStart = null;
-              for (let p = s; p <= e + 0.01; p += 1) {
-                const [x, z] = at(Math.min(p, e), fo);
-                const ok = isClear(x, z, ROAD | BUILD | NOBUILD);
-                if (ok && runStart === null) runStart = p;
-                if ((!ok || p + 1 > e + 0.01) && runStart !== null) {
-                  const runEnd = ok ? Math.min(p, e) : p - 1;
-                  if (runEnd - runStart >= 2) {
-                    const [mx, mz] = at((runStart + runEnd) / 2, fo);
-                    buildings.push({ type: 'fence', h: 1.6, pts: orientedRect(mx, mz, ux, uz, nx, nz, runEnd - runStart, 0.25) });
-                    for (let q = runStart; q <= runEnd; q += 1) occ.mark(...at(q, fo), FENCE);
-                  }
-                  runStart = null;
-                }
-              }
-            }
 
             // Сарай за домом
             if (rand() < 0.6) {
               const sw = 3.5 + rand() * 2, sd = 4 + rand() * 2;
               const [sx, sz] = at(along + (rand() - 0.5) * 6, front + hd + 3 + sd / 2);
               const shed = orientedRect(sx, sz, ux, uz, nx, nz, sw, sd);
-              if (occ.polyFree(orientedRect(sx, sz, ux, uz, nx, nz, sw + 2, sd + 2), ROAD | BUILD | NOBUILD | FENCE)) {
+              if (occ.polyFree(orientedRect(sx, sz, ux, uz, nx, nz, sw + 2, sd + 2), ROAD | BUILD | NOBUILD)) {
                 occ.markPoly(shed, BUILD);
                 buildings.push({ type: 'shed', roof: 'gable', h: 2.4, pts: shed });
               }

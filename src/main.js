@@ -6,6 +6,7 @@ import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { Animals } from './animals.js';
 import { MODELS } from './models.js';
+import { Sound } from './audio.js';
 
 const SKY_TOP = 0x4f9be8;
 const SKY_HORIZON = 0xcfe5f5;
@@ -63,6 +64,7 @@ car.reset(world.spawn.position, world.spawn.heading);
 const hud = new Hud(world, map);
 const animals = new Animals(scene, world);
 animals.populate(car.pos.x, car.pos.z);
+const sound = new Sound();
 
 camera.position.copy(car.pos).add(new THREE.Vector3(0, 5, -10));
 document.getElementById('loading').remove();
@@ -152,6 +154,7 @@ const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   const time = clock.elapsedTime;
+  if (input.wasPressed('KeyM')) sound.toggleMute();
 
   if (mode === 'menu') {
     handleMenuKeys();
@@ -163,10 +166,12 @@ renderer.setAnimationLoop(() => {
     car.update(dt, input, world);
     for (const type of animals.update(dt, car, time)) {
       car.chomp();
+      sound.crunch();
       hud.addEat(type);
     }
     updateCamera(dt);
     hud.update(dt, car, animals.list);
   }
+  sound.updateEngine(car, mode === 'play' && input.throttle, mode === 'play');
   renderer.render(scene, camera);
 });

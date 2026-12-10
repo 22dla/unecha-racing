@@ -103,15 +103,33 @@ export class Car {
     this.lateral = vR;
 
     // Движение + столкновение со зданиями (проверяем центр, морду и основание хвоста)
-    const nx = this.pos.x + this.vel.x * dt;
-    const nz = this.pos.z + this.vel.y * dt;
     const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
-    if (world.collides(nx, nz) || world.collides(nx + nfx * 3, nz + nfz * 3)
-        || world.collides(nx - nfx * 2, nz - nfz * 2)) {
-      this.vel.multiplyScalar(-0.3);
-    } else {
+    const hit = (x, z) => world.collides(x, z) || world.collides(x + nfx * 3, z + nfz * 3)
+      || world.collides(x - nfx * 2, z - nfz * 2);
+    const { x: px, z: pz } = this.pos;
+    const nx = px + this.vel.x * dt;
+    const nz = pz + this.vel.y * dt;
+
+    // Если развернулись носом/хвостом в стену, даём отъехать от неё, иначе застрянем навсегда
+    const frontIn = world.collides(px + nfx * 3, pz + nfz * 3);
+    const backIn = world.collides(px - nfx * 2, pz - nfz * 2);
+    const escape = world.collides(px, pz)
+      || (frontIn && !backIn && this.speed < 0)
+      || (backIn && !frontIn && this.speed > 0);
+
+    if (escape || !hit(nx, nz)) {
       this.pos.x = nx;
       this.pos.z = nz;
+    } else if (!hit(nx, pz)) {
+      // Скользим вдоль стены по X
+      this.pos.x = nx;
+      this.vel.y *= -0.2;
+    } else if (!hit(px, nz)) {
+      // Скользим вдоль стены по Z
+      this.pos.z = nz;
+      this.vel.x *= -0.2;
+    } else {
+      this.vel.multiplyScalar(-0.3);
     }
 
     this.updateVisuals(dt);

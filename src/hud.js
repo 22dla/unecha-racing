@@ -71,7 +71,6 @@ export class Hud {
     }
     ctx.fillStyle = '#5c6470';
     for (const bl of world.map.buildings) {
-      if (bl.type === 'fence') continue;
       path(bl.pts, true);
       ctx.fill();
     }
