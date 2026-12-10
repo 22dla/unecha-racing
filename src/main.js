@@ -166,12 +166,12 @@ renderer.setAnimationLoop(() => {
     car.update(dt, input, world);
     for (const type of animals.update(dt, car, time)) {
       car.chomp();
-      sound.crunch();
+      sound.eat(type, car.model.sound);
       hud.addEat(type);
     }
     updateCamera(dt);
     hud.update(dt, car, animals.list);
   }
-  sound.updateEngine(car, mode === 'play' && input.throttle, mode === 'play');
+  sound.update(car, mode === 'play' && input.throttle, mode === 'play');
   renderer.render(scene, camera);
 });

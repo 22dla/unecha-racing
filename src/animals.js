@@ -4,12 +4,12 @@ import * as THREE from 'three';
 // Тех, кто остался далеко позади, убираем и подселяем новых впереди и вокруг.
 
 const TYPES = [
-  { name: 'Курица', points: 10, walk: 1.0, flee: 5.5, eatR: 1.4, weight: 30, build: buildChicken, puff: 0xffffff },
-  { name: 'Гусь', points: 15, walk: 1.0, flee: 5.0, eatR: 1.5, weight: 15, build: buildGoose, puff: 0xf2f2f2 },
-  { name: 'Кот', points: 20, walk: 1.3, flee: 9.0, eatR: 1.4, weight: 20, build: buildCat, puff: 0xe08a3a },
-  { name: 'Собака', points: 30, walk: 1.6, flee: 10.0, eatR: 1.6, weight: 15, build: buildDog, puff: 0x8a5a35 },
-  { name: 'Свинья', points: 40, walk: 0.9, flee: 4.5, eatR: 1.9, weight: 12, build: buildPig, puff: 0xf2a7b0 },
-  { name: 'Корова', points: 100, walk: 0.8, flee: 3.5, eatR: 2.6, weight: 8, build: buildCow, puff: 0xf4f4f0 },
+  { name: 'Курица', voice: 'chicken', points: 10, walk: 1.0, flee: 5.5, eatR: 1.4, weight: 30, build: buildChicken, puff: 0xffffff },
+  { name: 'Гусь', voice: 'goose', points: 15, walk: 1.0, flee: 5.0, eatR: 1.5, weight: 15, build: buildGoose, puff: 0xf2f2f2 },
+  { name: 'Кот', voice: 'cat', points: 20, walk: 1.3, flee: 9.0, eatR: 1.4, weight: 20, build: buildCat, puff: 0xe08a3a },
+  { name: 'Собака', voice: 'dog', points: 30, walk: 1.6, flee: 10.0, eatR: 1.6, weight: 15, build: buildDog, puff: 0x8a5a35 },
+  { name: 'Свинья', voice: 'pig', points: 40, walk: 0.9, flee: 4.5, eatR: 1.9, weight: 12, build: buildPig, puff: 0xf2a7b0 },
+  { name: 'Корова', voice: 'cow', points: 100, walk: 0.8, flee: 3.5, eatR: 2.6, weight: 8, build: buildCow, puff: 0xf4f4f0 },
 ];
 const COUNT = 45;          // сколько животных одновременно вокруг игрока
 const FLEE_DIST = 22;      // с какого расстояния замечают крокодила

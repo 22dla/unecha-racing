@@ -3,7 +3,8 @@ import * as THREE from 'three';
 // Модели игрока. Каждая build() возвращает:
 //   mesh    — объект Three.js, смотрит вдоль +Z
 //   reach   — на каком расстоянии впереди центра "рот"/бампер (для поедания)
-//   enginePitch — высота звука мотора (1 — обычная)
+//   sound   — набор звуков: 'engine' (мотор, визг шин) или 'croc' (шаги, рык, шипение)
+//   steps   — счётчик шагов (для звука шагов), у машины не меняется
 //   update(car, dt) — анимация по состоянию машины (скорость, руль, занос, нитро)
 //   chomp() — реакция на съеденное животное
 export const MODELS = [
@@ -123,15 +124,17 @@ function buildCroc() {
   finish(croc, glow);
 
   let time = 0, gait = 0, jawOpen = 0, chompTimer = 0;
-  return {
+  const model = {
     mesh: croc,
     reach: 3,
-    enginePitch: 0.6, // крокодил рычит ниже
+    sound: 'croc',
+    steps: 0,
     chomp() { chompTimer = 0.3; },
     update(car, dt) {
       const move = Math.min(1, Math.abs(car.speed) / 4);
       time += dt;
       gait += car.speed * dt * 1.8;
+      model.steps = Math.floor(gait / Math.PI); // каждые пол-оборота фазы одна пара лап касается земли
 
       body.rotation.z = THREE.MathUtils.clamp(car.lateral * 0.012, -0.1, 0.1);
       body.position.y = Math.abs(Math.sin(gait)) * 0.05 * move;
@@ -159,6 +162,7 @@ function buildCroc() {
       glow.visible = car.nitroActive;
     },
   };
+  return model;
 }
 
 // ---------- Спорткар ----------
@@ -203,7 +207,8 @@ function buildCar() {
   return {
     mesh: car,
     reach: 2.4,
-    enginePitch: 1,
+    sound: 'engine',
+    steps: 0,
     chomp() {},
     update(c, dt) {
       body.rotation.z = THREE.MathUtils.clamp(c.lateral * 0.012, -0.08, 0.08);
