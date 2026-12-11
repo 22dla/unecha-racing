@@ -292,6 +292,31 @@ export class Sound {
         this.tone(t0, { dur: 0.75, pitch: P([[0, 900], [0.1, 1500], [0.5, 1750], [0.75, 1150]]), vib: [16, 130], formant: [[0, 2000], [0.75, 2600]], q: 1.5, vol: 0.9 });
         this.tone(t0, { wave: 'square', dur: 0.75, pitch: P([[0, 1350], [0.1, 2250], [0.5, 2600], [0.75, 1700]]), vib: [16, 160], vol: 0.06 });
         break;
+      case 'rabbit': // писк "иик-иик!"
+        for (const dt of [0, 0.15]) {
+          this.tone(t0 + dt, { wave: 'triangle', dur: 0.13, pitch: P([[0, 1800], [0.05, 2700], [0.13, 1500]]), vib: [30, 200], vol: 0.35 });
+        }
+        break;
+      case 'hedgehog': // сердитое "фыр-фыр-фыр"
+        for (let i = 0; i < 3; i++) {
+          this.noiseHit(t0 + i * 0.11, 1100 * k, 1, 0.9, 0.08);
+          this.tone(t0 + i * 0.11, { wave: 'sine', dur: 0.08, pitch: P([[0, 220], [0.08, 150]]), vol: 0.3 });
+        }
+        break;
+      case 'frog': // "ква-ква!"
+        for (const dt of [0, 0.25]) {
+          this.tone(t0 + dt, { dur: 0.22, pitch: P([[0, 300], [0.22, 170]]), formant: [[0, 700], [0.08, 1400], [0.22, 500]], q: 4, vol: 1.5 });
+        }
+        break;
+      case 'kolobok': // "ой-ой!" мультяшным голосом
+        for (const dt of [0, 0.22]) {
+          this.tone(t0 + dt, { dur: 0.2, pitch: P([[0, 520], [0.07, 820], [0.2, 460]]), formant: [[0, 650], [0.1, 1100], [0.2, 800]], q: 5, vol: 1.6 });
+        }
+        break;
+      case 'slime': // "блюп-блюп"
+        this.tone(t0, { wave: 'sine', dur: 0.3, pitch: P([[0, 600], [0.3, 80]]), vol: 0.6 });
+        this.tone(t0 + 0.16, { wave: 'sine', dur: 0.16, pitch: P([[0, 900], [0.16, 200]]), vol: 0.45 });
+        break;
       case 'cow': // "мууууу?!" с удивлённым подъёмом в конце
         this.tone(t0, { dur: 1.05, pitch: P([[0, 125], [0.3, 150], [0.75, 140], [1.05, 290]]), formant: [[0, 300], [0.4, 850], [1.05, 650]], q: 3, vol: 1.8 });
         break;

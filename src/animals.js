@@ -1,26 +1,37 @@
 import * as THREE from 'three';
 import { distToSegment } from './geom.js';
 
-// Животные бродят у дорог вокруг игрока, разбегаются от крокодила и съедаются им.
-// Тех, кто остался далеко позади, убираем и подселяем новых впереди и вокруг.
+// Живность бродит вокруг игрока, разбегается от него и съедается.
+// На арене все живут внутри стен; в городе — у дорог, а отставших подселяем заново.
+//
+// gait — как двигается: walk (шагает), hop (прыгает), roll (катится), squish (пружинит)
+// voice — какой вопль издаёт, когда съедают (см. audio.js)
 
 const TYPES = [
-  { name: 'Курица', voice: 'chicken', points: 10, walk: 1.0, flee: 5.5, eatR: 1.4, weight: 30, build: buildChicken, puff: 0xffffff },
-  { name: 'Гусь', voice: 'goose', points: 15, walk: 1.0, flee: 5.0, eatR: 1.5, weight: 15, build: buildGoose, puff: 0xf2f2f2 },
-  { name: 'Кот', voice: 'cat', points: 20, walk: 1.3, flee: 9.0, eatR: 1.4, weight: 20, build: buildCat, puff: 0xe08a3a },
-  { name: 'Собака', voice: 'dog', points: 30, walk: 1.6, flee: 10.0, eatR: 1.6, weight: 15, build: buildDog, puff: 0x8a5a35 },
-  { name: 'Свинья', voice: 'pig', points: 40, walk: 0.9, flee: 4.5, eatR: 1.9, weight: 12, build: buildPig, puff: 0xf2a7b0 },
-  { name: 'Корова', voice: 'cow', points: 100, walk: 0.8, flee: 3.5, eatR: 2.6, weight: 8, build: buildCow, puff: 0xf4f4f0 },
+  { name: 'Курица', voice: 'chicken', gait: 'walk', points: 10, walk: 1.0, flee: 5.5, eatR: 1.4, weight: 14, build: buildChicken, puff: 0xffffff },
+  { name: 'Гусь', voice: 'goose', gait: 'walk', points: 15, walk: 1.0, flee: 5.0, eatR: 1.5, weight: 8, build: buildGoose, puff: 0xf2f2f2 },
+  { name: 'Кот', voice: 'cat', gait: 'walk', points: 20, walk: 1.3, flee: 9.0, eatR: 1.4, weight: 9, build: buildCat, puff: 0xe08a3a },
+  { name: 'Собака', voice: 'dog', gait: 'walk', points: 30, walk: 1.6, flee: 10.0, eatR: 1.6, weight: 7, build: buildDog, puff: 0x8a5a35 },
+  { name: 'Свинья', voice: 'pig', gait: 'walk', points: 40, walk: 0.9, flee: 4.5, eatR: 1.9, weight: 7, build: buildPig, puff: 0xf2a7b0 },
+  { name: 'Корова', voice: 'cow', gait: 'walk', points: 100, walk: 0.8, flee: 3.5, eatR: 2.6, weight: 4, build: buildCow, puff: 0xf4f4f0 },
+  { name: 'Заяц', voice: 'rabbit', gait: 'hop', points: 25, walk: 1.5, flee: 11.0, eatR: 1.4, weight: 11, build: buildRabbit, puff: 0x9a8670 },
+  { name: 'Ёж', voice: 'hedgehog', gait: 'walk', points: 15, walk: 0.6, flee: 2.5, eatR: 1.3, weight: 8, build: buildHedgehog, puff: 0x5a4632 },
+  { name: 'Лягушка', voice: 'frog', gait: 'hop', points: 10, walk: 1.0, flee: 4.0, eatR: 1.3, weight: 10, build: buildFrog, puff: 0x4caf50 },
+  { name: 'Колобок', voice: 'kolobok', gait: 'roll', points: 60, walk: 2.0, flee: 13.0, eatR: 1.5, weight: 5, build: buildKolobok, puff: 0xe8b040 },
+  { name: 'Слизень', voice: 'slime', gait: 'squish', points: 35, walk: 1.2, flee: 5.0, eatR: 1.6, weight: 8, build: buildSlime, puff: 0x6fdc4a },
 ];
-const COUNT = 45;          // сколько животных одновременно вокруг игрока
-const FLEE_DIST = 22;      // с какого расстояния замечают крокодила
-const DESPAWN_DIST = 280;  // дальше этого — убираем и подселяем нового
+const COUNT_CITY = 45;
+const COUNT_ARENA = 70;
+const FLEE_DIST = 22;      // с какого расстояния замечают игрока
+const DESPAWN_DIST = 280;  // в городе: дальше этого — убираем и подселяем нового
 const SEG_CELL = 100;      // ячейка сетки отрезков дорог для поиска места появления
 
 export class Animals {
   constructor(scene, world) {
     this.scene = scene;
     this.world = world;
+    this.arena = world.arena;
+    this.count = this.arena ? COUNT_ARENA : COUNT_CITY;
     this.list = [];
     this.particles = [];
     this.totalWeight = TYPES.reduce((s, t) => s + t.weight, 0);
@@ -44,7 +55,7 @@ export class Animals {
   }
 
   populate(px, pz) {
-    for (let i = 0; i < COUNT; i++) this.spawn(px, pz, 12, 160);
+    for (let i = 0; i < this.count; i++) this.spawn(px, pz, 12, 160);
   }
 
   pickType() {
@@ -53,8 +64,24 @@ export class Animals {
     return TYPES[0];
   }
 
-  // Место на обочине на расстоянии minD..maxD от игрока
+  insideArena(x, z, margin = 6) {
+    const a = this.arena;
+    return !a || Math.hypot(x - a.cx, z - a.cz) < a.r - margin;
+  }
+
+  // Где поселить: на арене — где угодно внутри стен, в городе — на обочине
   findSpot(px, pz, minD, maxD) {
+    if (this.arena) {
+      const a = this.arena;
+      for (let i = 0; i < 60; i++) {
+        const ang = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (a.r - 8);
+        const x = a.cx + Math.sin(ang) * d, z = a.cz + Math.cos(ang) * d;
+        if (Math.hypot(x - px, z - pz) < minD || this.world.collides(x, z)) continue;
+        return [x, z];
+      }
+      return [a.cx, a.cz + a.r * 0.5];
+    }
+
     let fallback = null;
     for (let i = 0; i < 40; i++) {
       const ang = Math.random() * Math.PI * 2, dist = minD + Math.random() * (maxD - minD);
@@ -69,8 +96,7 @@ export class Animals {
       const off = (s.w / 2 + 0.5 + Math.random() * 1.5) * side;
       const x = s.ax + (s.bx - s.ax) * t + ((s.bz - s.az) / len) * off;
       const z = s.az + (s.bz - s.az) * t - ((s.bx - s.ax) / len) * off;
-      const d = Math.hypot(x - px, z - pz);
-      if (d < minD * 0.7 || this.world.collides(x, z)) continue;
+      if (Math.hypot(x - px, z - pz) < minD * 0.7 || this.world.collides(x, z)) continue;
       return [x, z];
     }
     return fallback || [px + minD, pz];
@@ -81,10 +107,11 @@ export class Animals {
     const [x, z] = this.findSpot(px, pz, minD, maxD);
     const mesh = type.build();
     mesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    mesh.rotation.order = 'YXZ'; // сначала курс, потом наклон (для прыгунов)
     mesh.position.set(x, 0, z);
     this.scene.add(mesh);
     this.list.push({
-      type, mesh, legs: mesh.userData.legs, x, z,
+      type, mesh, legs: mesh.userData.legs || [], roll: mesh.userData.roll, x, z,
       heading: Math.random() * Math.PI * 2, target: 0, speed: 0, timer: 0,
       phase: Math.random() * 10, id: Math.random() * 100, fleeing: false,
     });
@@ -97,27 +124,29 @@ export class Animals {
     this.list.splice(i, 1);
   }
 
-  // Возвращает список типов съеденных в этом кадре животных
-  update(dt, croc, time) {
-    const cx = croc.pos.x, cz = croc.pos.z;
-    const sx = cx + Math.sin(croc.heading) * croc.reach, sz = cz + Math.cos(croc.heading) * croc.reach; // морда/бампер
+  // Возвращает список типов съеденных в этом кадре
+  update(dt, player, time) {
+    const cx = player.pos.x, cz = player.pos.z;
+    const sx = cx + Math.sin(player.heading) * player.reach, sz = cz + Math.cos(player.heading) * player.reach;
+    // Высоко в воздухе головами до земли не достать — только огнём
+    const canEat = player.altitude < 2 || player.firing;
     const eaten = [];
 
     for (let i = this.list.length - 1; i >= 0; i--) {
       const a = this.list[i];
       const dx = a.x - cx, dz = a.z - cz, d = Math.hypot(dx, dz);
 
-      if (d > DESPAWN_DIST) {
+      if (!this.arena && d > DESPAWN_DIST) {
         this.remove(i);
         this.spawn(cx, cz, 80, 200);
         continue;
       }
       // Съеден, если оказался у отрезка "центр игрока → морда/кончик пламени"
-      if (distToSegment(a.x, a.z, cx, cz, sx, sz) < a.type.eatR) {
+      if (canEat && distToSegment(a.x, a.z, cx, cz, sx, sz) < a.type.eatR) {
         this.burst(a);
         this.remove(i);
         eaten.push(a.type);
-        this.spawn(cx, cz, 80, 200);
+        this.spawn(cx, cz, this.arena ? 40 : 80, 200);
         continue;
       }
 
@@ -140,7 +169,7 @@ export class Animals {
       const diff = ((((a.target - a.heading + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
       a.heading += diff * Math.min(1, dt * (a.fleeing ? 8 : 3));
       const nx = a.x + Math.sin(a.heading) * a.speed * dt, nz = a.z + Math.cos(a.heading) * a.speed * dt;
-      if (this.world.collides(nx, nz)) {
+      if (this.world.collides(nx, nz) || !this.insideArena(nx, nz)) {
         a.target = a.heading + Math.PI * (0.5 + Math.random());
         a.timer = 1;
       } else {
@@ -148,18 +177,42 @@ export class Animals {
         a.z = nz;
       }
 
-      // Анимация: лапы по диагонали, подпрыгивание
-      a.phase += a.speed * dt * 6;
-      const amp = Math.min(1, a.speed) * 0.6;
-      a.legs.forEach((leg, k) => {
-        leg.rotation.x = Math.sin(a.phase + (k % 2 ? Math.PI : 0) + (k > 1 ? Math.PI : 0)) * amp;
-      });
-      a.mesh.position.set(a.x, Math.abs(Math.sin(a.phase)) * 0.05 * Math.min(1, a.speed), a.z);
-      a.mesh.rotation.y = a.heading;
+      this.animate(a, dt);
     }
 
     this.updateParticles(dt);
     return eaten;
+  }
+
+  animate(a, dt) {
+    const moving = Math.min(1, a.speed);
+    let y = 0;
+    switch (a.type.gait) {
+      case 'hop': // скачет: высокие прыжки, лапы поджимаются в воздухе
+        a.phase += a.speed * dt * 3 + (a.speed ? 0 : dt * 0.5);
+        y = Math.abs(Math.sin(a.phase)) * (a.speed ? 0.25 + a.speed * 0.03 : 0.03);
+        a.mesh.rotation.x = a.speed ? -Math.cos(a.phase) * 0.25 * Math.sign(Math.sin(a.phase)) : 0;
+        for (const leg of a.legs) leg.rotation.x = Math.abs(Math.sin(a.phase)) * 0.9 * moving;
+        break;
+      case 'roll': // катится, вращаясь целиком
+        if (a.roll) a.roll.rotation.x += (a.speed * dt) / 0.35;
+        break;
+      case 'squish': { // пружинит: сплющивается и вытягивается
+        a.phase += dt * (3 + a.speed * 2);
+        const s = Math.sin(a.phase);
+        a.mesh.scale.set(1 - s * 0.12, 1 + s * 0.22, 1 - s * 0.12);
+        y = Math.max(0, s) * 0.15 * (0.4 + moving);
+        break;
+      }
+      default: // шагает: лапы по диагонали, лёгкое подпрыгивание
+        a.phase += a.speed * dt * 6;
+        a.legs.forEach((leg, k) => {
+          leg.rotation.x = Math.sin(a.phase + (k % 2 ? Math.PI : 0) + (k > 1 ? Math.PI : 0)) * 0.6 * moving;
+        });
+        y = Math.abs(Math.sin(a.phase)) * 0.05 * moving;
+    }
+    a.mesh.position.set(a.x, y, a.z);
+    a.mesh.rotation.y = a.heading;
   }
 
   // Облачко перьев/шерсти
@@ -208,7 +261,7 @@ const coneZ = (r, h) => new THREE.ConeGeometry(r, h, 5).rotateX(Math.PI / 2); //
 const cone = (r, h) => new THREE.ConeGeometry(r, h, 5);
 
 function P(parent, geo, color, x, y, z, sx = 1, sy = 1, sz = 1) {
-  const m = new THREE.Mesh(geo, mat(color));
+  const m = new THREE.Mesh(geo, typeof color === 'number' ? mat(color) : color);
   m.position.set(x, y, z);
   m.scale.set(sx, sy, sz);
   parent.add(m);
@@ -325,5 +378,97 @@ function buildCow() {
   const tail = P(g, new THREE.CylinderGeometry(0.03, 0.03, 0.8, 5).translate(0, -0.4, 0), white, 0, 1.5, -0.9);
   tail.rotation.x = 0.2;
   legs4(g, white, 0.32, 0.65, -0.65, 0.75, 0.1);
+  return g;
+}
+
+function buildRabbit() {
+  const g = new THREE.Group();
+  const c = pickColor([0x9a8670, 0xb8a58a, 0xe8e4dc]);
+  P(g, ball(), c, 0, 0.3, 0, 0.17, 0.17, 0.25);
+  P(g, ball(), c, 0, 0.45, 0.2, 0.11, 0.11, 0.12);
+  for (const s of [-1, 1]) {
+    const ear = P(g, ball(), c, s * 0.05, 0.64, 0.14, 0.03, 0.17, 0.05);
+    ear.rotation.x = -0.3;
+    ear.rotation.z = s * 0.15;
+  }
+  P(g, ball(), 0xffffff, 0, 0.33, -0.25, 0.07, 0.07, 0.07);
+  P(g, ball(), 0xe8a0a0, 0, 0.45, 0.32, 0.02, 0.02, 0.02);
+  eyes(g, 0x000000, 0.06, 0.49, 0.28, 0.02);
+  // задние лапы — длинные ступни
+  g.userData.legs = [-1, 1].map((s) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(s * 0.1, 0.18, -0.1);
+    P(pivot, box(0.06, 0.06, 0.22), c, 0, -0.15, 0.06);
+    g.add(pivot);
+    return pivot;
+  });
+  return g;
+}
+
+function buildHedgehog() {
+  const g = new THREE.Group();
+  const spikeC = 0x3a2a1a;
+  P(g, ball(), 0x5a4632, 0, 0.16, 0, 0.22, 0.16, 0.28);
+  P(g, coneZ(0.09, 0.22), 0xd9c3a0, 0, 0.14, 0.33);
+  P(g, ball(), 0x111111, 0, 0.14, 0.45, 0.025, 0.025, 0.025);
+  eyes(g, 0x000000, 0.06, 0.2, 0.3, 0.018);
+  // иголки во все стороны по верхней половине
+  const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3();
+  const spikeGeo = new THREE.ConeGeometry(0.025, 0.14, 4);
+  for (let i = 0; i < 34; i++) {
+    n.set(Math.random() - 0.5, Math.random() * 0.8 + 0.2, Math.random() - 0.6).normalize();
+    const s = P(g, spikeGeo, spikeC, n.x * 0.22, 0.16 + n.y * 0.16, n.z * 0.28);
+    s.quaternion.setFromUnitVectors(up, n);
+  }
+  legs4(g, 0x5a4632, 0.12, 0.12, -0.12, 0.08, 0.025);
+  return g;
+}
+
+function buildFrog() {
+  const g = new THREE.Group();
+  const c = pickColor([0x4caf50, 0x6b8e23, 0x3d8b40]);
+  P(g, ball(), c, 0, 0.12, 0, 0.15, 0.1, 0.17);
+  P(g, ball(), c, 0, 0.16, 0.12, 0.13, 0.08, 0.1);
+  for (const s of [-1, 1]) {
+    P(g, ball(), 0xffffff, s * 0.07, 0.24, 0.12, 0.045, 0.045, 0.045);
+    P(g, ball(), 0x000000, s * 0.07, 0.25, 0.155, 0.02, 0.025, 0.015);
+  }
+  P(g, ball(), 0xd8e8a0, 0, 0.08, 0.05, 0.12, 0.05, 0.14);
+  // задние лапы
+  g.userData.legs = [-1, 1].map((s) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(s * 0.13, 0.1, -0.1);
+    P(pivot, box(0.06, 0.05, 0.2), c, s * 0.03, -0.05, 0.04);
+    g.add(pivot);
+    return pivot;
+  });
+  return g;
+}
+
+function buildKolobok() {
+  const g = new THREE.Group();
+  const roll = new THREE.Group(); // крутится целиком, когда катится
+  roll.position.y = 0.35;
+  g.add(roll);
+  P(roll, ball(), 0xe8b040, 0, 0, 0, 0.35, 0.35, 0.35);
+  for (const s of [-1, 1]) {
+    P(roll, ball(), 0x000000, s * 0.11, 0.08, 0.31, 0.04, 0.05, 0.03);
+    P(roll, ball(), 0xf08080, s * 0.19, -0.04, 0.27, 0.06, 0.04, 0.03);
+  }
+  const smile = P(roll, new THREE.TorusGeometry(0.12, 0.02, 6, 12, Math.PI), 0xa02020, 0, -0.05, 0.33);
+  smile.rotation.z = Math.PI;
+  g.userData.roll = roll;
+  return g;
+}
+
+function buildSlime() {
+  const g = new THREE.Group();
+  const jelly = new THREE.MeshStandardMaterial({ color: 0x6fdc4a, roughness: 0.2, transparent: true, opacity: 0.75 });
+  P(g, ball(), jelly, 0, 0.3, 0, 0.4, 0.3, 0.4);
+  P(g, ball(), 0x2f7a20, 0, 0.25, 0, 0.18, 0.13, 0.18);
+  for (const s of [-1, 1]) {
+    P(g, ball(), 0xffffff, s * 0.13, 0.42, 0.3, 0.07, 0.08, 0.05);
+    P(g, ball(), 0x000000, s * 0.13, 0.42, 0.35, 0.035, 0.045, 0.02);
+  }
   return g;
 }

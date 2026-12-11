@@ -73,11 +73,13 @@ document.getElementById('loading').remove();
 const menuEl = document.getElementById('menu');
 const hudEl = document.getElementById('hud');
 const nameEl = document.getElementById('model-name');
-const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false };
+const IDLE = { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false, wasPressed: () => false };
 let mode = 'menu';
 
 function showModelName() {
-  nameEl.textContent = MODELS.find((m) => m.id === car.modelId).name;
+  nameEl.textContent = car.def.name;
+  document.getElementById('model-desc').textContent = car.def.desc;
+  document.getElementById('help').textContent = car.def.help;
 }
 
 function switchModel(step) {
@@ -142,10 +144,10 @@ function updateCamera(dt) {
   fwd.set(Math.sin(car.heading), 0, Math.cos(car.heading));
   const cam = camSettings();
   desired.copy(car.pos).addScaledVector(fwd, -cam.back);
-  desired.y += cam.up;
+  desired.y += cam.up + car.altitude;
   camera.position.lerp(desired, 1 - Math.exp(-dt * 6));
   look.copy(car.pos).addScaledVector(fwd, 4);
-  look.y += cam.look;
+  look.y += cam.look + car.altitude;
   camera.lookAt(look);
   const targetFov = 65 + Math.min(20, Math.abs(car.speed) * 0.3) + (car.nitroActive ? 8 : 0);
   camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3);

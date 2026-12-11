@@ -10,8 +10,12 @@
 //   trees:     [[x, z, scale]]
 import { convertOsm } from './osm.js';
 import { populate } from './generate.js';
+import { generateArena } from './arena.js';
 
+// По умолчанию — арена. Город Унеча: открыть игру с ?map=unecha в адресе.
 export async function loadMap() {
+  if (new URLSearchParams(location.search).get('map') !== 'unecha') return generateArena();
+
   let map = null;
   try {
     const res = await fetch('map/unecha.osm.json');

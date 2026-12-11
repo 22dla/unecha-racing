@@ -21,6 +21,7 @@ canvas { display: block; }
 #model-name { min-width: 260px; font-size: 34px; font-weight: 800; text-shadow: 0 2px 8px #000; }
 #menu button { pointer-events: auto; cursor: pointer; font-family: inherit; color: #fff; border: 2px solid #00e5ff; background: #0b0d1aaa; }
 #prev, #next { width: 56px; height: 56px; border-radius: 50%; font-size: 22px; }
+#model-desc { font-size: 16px; opacity: .9; text-shadow: 0 1px 4px #000; margin: -8px 0 16px; }
 #play { font-size: 26px; font-weight: 800; letter-spacing: 4px; padding: 12px 56px; border-radius: 8px; box-shadow: 0 0 16px #00e5ff88; }
 #menu button:hover { background: #00e5ff44; }
 #menu .hint { opacity: .75; font-size: 14px; text-shadow: 0 1px 3px #000; }

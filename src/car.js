@@ -1,9 +1,12 @@
 ﻿import * as THREE from 'three';
 import { MODELS } from './models.js';
 
-// Аркадная физика: вперёд (vF) + боковая скорость (vR).
-// Боковая скорость гасится "сцеплением" (grip). На ручнике сцепление падает,
-// и игрок уходит в занос. Внешний вид — в models.js.
+// Игрок. Две физики:
+//  • машина (спорткар): инерция, занос на ручнике, нитро;
+//  • ходьба (крокодил, Горыныч): разворот на месте, без заносов, умения на Shift/Пробел.
+// Какая физика у модели — задаётся в models.js (поле physics). Внешний вид — там же.
+
+// --- машина ---
 const MAX_SPEED = 55;        // м/с ≈ 200 км/ч
 const NITRO_MAX_SPEED = 72;  // м/с ≈ 260 км/ч
 const ACCEL = 16;
@@ -21,22 +24,31 @@ export class Car {
     this.steer = 0;
     this.speed = 0;                   // продольная скорость, м/с
     this.lateral = 0;                 // боковая скорость, м/с
-    this.nitro = 1;
-    this.nitroActive = false;
+    this.nitro = 1;                   // шкала умения: нитро / спринт / огонь
+    this.nitroActive = false;         // умение сейчас работает (для анимации и звука)
     this.drifting = false;
     this.road = null;
+    this.status = '';                 // надпись под спидометром
+
+    // ходьба
+    this.altitude = 0;                // высота полёта (Горыныч)
+    this.flying = false;
+    this.firing = false;
+    this.lungeTime = 0;
+    this.lungeCooldown = 0;
 
     this.scene = scene;
     this.setModel(modelId);
   }
 
-  // Смена модели (крокодил, спорткар...) — физика остаётся той же
+  // Смена модели — меняется и вид, и физика
   setModel(id) {
     const def = MODELS.find((m) => m.id === id) || MODELS[0];
     if (this.mesh) {
       this.scene.remove(this.mesh);
       this.mesh.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
     }
+    this.def = def;
     this.modelId = def.id;
     this.model = def.build();
     this.mesh = this.model.mesh;
@@ -51,19 +63,30 @@ export class Car {
     this.pos.copy(pos);
     this.heading = heading;
     this.vel.set(0, 0);
+    this.speed = 0;
     this.steer = 0;
+    this.altitude = 0;
+    this.flying = false;
+    this.nitro = 1;
   }
 
   update(dt, input, world) {
+    this.road = world.roadAt(this.pos.x, this.pos.z);
+    if (this.def.physics) this.updateWalk(dt, input, world, this.def.physics);
+    else this.updateCar(dt, input, world);
+    this.move(dt, world);
+    this.updateVisuals(dt);
+  }
+
+  // ---------- Физика машины ----------
+  updateCar(dt, input, world) {
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const rx = fz, rz = -fx;
     let vF = this.vel.x * fx + this.vel.y * fz;
     let vR = this.vel.x * rx + this.vel.y * rz;
+    // На арене дорог нет — там везде можно гнать
+    const onRoad = !world.hasRoads || !!this.road;
 
-    this.road = world.roadAt(this.pos.x, this.pos.z);
-    const onRoad = !!this.road;
-
-    // Нитро
     this.nitroActive = input.nitro && input.throttle > 0 && this.nitro > 0;
     if (this.nitroActive) this.nitro = Math.max(0, this.nitro - dt / 4);
     else this.nitro = Math.min(1, this.nitro + dt / 25);
@@ -73,7 +96,6 @@ export class Car {
     if (!onRoad) maxF *= 0.45;
     else if (dirt) maxF *= 0.75;
 
-    // Газ / тормоз / задний ход
     if (input.throttle) {
       const k = Math.max(0, 1 - Math.max(0, vF) / maxF);
       vF += (ACCEL + (this.nitroActive ? NITRO_ACCEL : 0)) * Math.min(1, 1.6 * k) * dt;
@@ -83,7 +105,7 @@ export class Car {
     } else {
       vF -= Math.sign(vF) * Math.min(Math.abs(vF), ROLLING * dt);
     }
-    if (vF > maxF) vF -= (vF - maxF) * 1.5 * dt; // плавно сбрасываем лишнюю скорость
+    if (vF > maxF) vF -= (vF - maxF) * 1.5 * dt;
     if (input.handbrake) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 7 * dt);
 
     // Сцепление (занос)
@@ -95,25 +117,78 @@ export class Car {
     this.steer += (input.steer - this.steer) * Math.min(1, dt * 8);
     const lowSpeed = Math.min(1, Math.abs(vF) / 6);
     const highSpeed = 1 / (1 + Math.abs(vF) / 35);
-    const turn = this.steer * STEER_RATE * lowSpeed * highSpeed * (input.handbrake ? 1.6 : 1) * Math.sign(vF || 1);
-    this.heading += turn * dt;
+    this.heading += this.steer * STEER_RATE * lowSpeed * highSpeed * (input.handbrake ? 1.6 : 1) * Math.sign(vF || 1) * dt;
 
     this.vel.set(fx * vF + rx * vR, fz * vF + rz * vR);
     this.speed = vF;
     this.lateral = vR;
+    this.status = this.nitroActive ? 'НИТРО' : onRoad ? '' : 'ОБОЧИНА';
+  }
 
-    // Движение + столкновение со зданиями (проверяем центр, морду и основание хвоста)
+  // ---------- Физика ходьбы ----------
+  // Скорость быстро догоняет желаемую, поворот на месте, движение строго туда, куда смотрит морда.
+  updateWalk(dt, input, world, P) {
+    const pressedSpace = input.wasPressed ? input.wasPressed('Space') : false;
+    this.lungeTime -= dt;
+    this.lungeCooldown -= dt;
+
+    // Пробел: взлёт/посадка (Горыныч) или бросок (крокодил)
+    if (pressedSpace && P.fly) this.flying = !this.flying;
+    if (pressedSpace && P.lunge && this.lungeCooldown <= 0) {
+      this.lungeTime = P.lunge.time;
+      this.lungeCooldown = P.lunge.cooldown;
+    }
+    const lunging = this.lungeTime > 0;
+
+    // Shift: огонь (Горыныч) или спринт (крокодил), тратит шкалу
+    const special = input.nitro && this.nitro > 0 && (P.fire || input.throttle > 0);
+    if (special) this.nitro = Math.max(0, this.nitro - dt / P.specialTime);
+    else this.nitro = Math.min(1, this.nitro + dt / P.recharge);
+    this.firing = !!P.fire && special;
+    const sprint = !P.fire && special;
+    this.nitroActive = special || lunging;
+
+    // Высота полёта
+    const altTarget = this.flying ? P.fly.alt : 0;
+    this.altitude += Math.sign(altTarget - this.altitude) * Math.min(Math.abs(altTarget - this.altitude), P.fly ? P.fly.climb * dt : 0);
+    const airborne = this.altitude > 1;
+
+    // Желаемая скорость
+    let target = 0;
+    if (input.throttle) target = airborne ? P.fly.speed : sprint ? P.sprint : P.walk;
+    else if (input.brake) target = -P.back;
+    if (lunging) target = P.lunge.speed;
+    const accel = airborne ? P.accel * 0.6 : P.accel;
+    const diff = target - this.speed;
+    // тормозим резче, чем разгоняемся
+    const maxStep = (Math.sign(diff) !== Math.sign(this.speed) && this.speed !== 0 ? accel * 2 : accel) * dt;
+    this.speed += Math.max(-maxStep, Math.min(maxStep, diff));
+
+    // Поворот на месте с постоянной скоростью
+    this.steer += (input.steer - this.steer) * Math.min(1, dt * 12);
+    const turnRate = airborne ? P.fly.turn : P.turn * (lunging ? 0.3 : sprint ? 0.75 : 1);
+    this.heading += this.steer * turnRate * dt;
+
+    this.vel.set(Math.sin(this.heading) * this.speed, Math.cos(this.heading) * this.speed);
+    this.lateral = 0;
+    this.drifting = false;
+    this.status = this.firing ? 'ОГОНЬ!' : lunging ? 'БРОСОК!' : sprint ? 'СПРИНТ' : airborne ? 'ПОЛЁТ' : '';
+  }
+
+  // ---------- Движение со столкновениями ----------
+  move(dt, world) {
+    const alt = this.altitude;
+    const blocked = (x, z) => world.collides(x, z, alt);
     const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
-    const hit = (x, z) => world.collides(x, z) || world.collides(x + nfx * 3, z + nfz * 3)
-      || world.collides(x - nfx * 2, z - nfz * 2);
+    const hit = (x, z) => blocked(x, z) || blocked(x + nfx * 3, z + nfz * 3) || blocked(x - nfx * 2, z - nfz * 2);
     const { x: px, z: pz } = this.pos;
     const nx = px + this.vel.x * dt;
     const nz = pz + this.vel.y * dt;
 
-    // Если развернулись носом/хвостом в стену, даём отъехать от неё, иначе застрянем навсегда
-    const frontIn = world.collides(px + nfx * 3, pz + nfz * 3);
-    const backIn = world.collides(px - nfx * 2, pz - nfz * 2);
-    const escape = world.collides(px, pz)
+    // Если развернулись носом/хвостом в стену, даём отойти от неё, иначе застрянем навсегда
+    const frontIn = blocked(px + nfx * 3, pz + nfz * 3);
+    const backIn = blocked(px - nfx * 2, pz - nfz * 2);
+    const escape = blocked(px, pz)
       || (frontIn && !backIn && this.speed < 0)
       || (backIn && !frontIn && this.speed > 0);
 
@@ -121,18 +196,15 @@ export class Car {
       this.pos.x = nx;
       this.pos.z = nz;
     } else if (!hit(nx, pz)) {
-      // Скользим вдоль стены по X
-      this.pos.x = nx;
+      this.pos.x = nx; // скользим вдоль стены
       this.vel.y *= -0.2;
     } else if (!hit(px, nz)) {
-      // Скользим вдоль стены по Z
       this.pos.z = nz;
       this.vel.x *= -0.2;
     } else {
       this.vel.multiplyScalar(-0.3);
+      if (this.def.physics) this.speed = 0;
     }
-
-    this.updateVisuals(dt);
   }
 
   updateVisuals(dt) {

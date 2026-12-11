@@ -9,9 +9,31 @@ import * as THREE from 'three';
 //   update(car, dt) — анимация по состоянию машины (скорость, руль, занос, нитро)
 //   chomp() — реакция на съеденное животное
 export const MODELS = [
-  { id: 'croc', name: 'Крокодил', build: buildCroc },
-  { id: 'car', name: 'Спорткар', build: buildCar },
-  { id: 'gorynych', name: 'Змей Горыныч', build: buildGorynych },
+  {
+    id: 'croc', name: 'Крокодил', build: buildCroc,
+    desc: 'Ходит, бегает и делает бросок с раскрытой пастью',
+    help: 'W/S вперёд/назад · A/D поворот · Shift спринт · Пробел бросок · R респаун · M звук · Esc меню',
+    // физика ходьбы: скорости в м/с, поворот в рад/с, умение (спринт) тратится за specialTime с, копится за recharge с
+    physics: {
+      walk: 9, sprint: 15, back: 3.5, accel: 30, turn: 2.8, specialTime: 4, recharge: 6,
+      lunge: { speed: 26, time: 0.35, cooldown: 1.2 },
+    },
+  },
+  {
+    id: 'car', name: 'Спорткар', build: buildCar,
+    desc: 'Машина: инерция, заносы, нитро',
+    help: 'W/↑ газ · S/↓ тормоз · A/D руль · Пробел ручник · Shift нитро · R респаун · M звук · Esc меню',
+    // physics нет — значит машинная физика
+  },
+  {
+    id: 'gorynych', name: 'Змей Горыныч', build: buildGorynych,
+    desc: 'Топает по земле, умеет летать и дышит огнём',
+    help: 'W/S вперёд/назад · A/D поворот · Пробел взлететь/сесть · Shift огонь · R респаун · M звук · Esc меню',
+    physics: {
+      walk: 7, sprint: 7, back: 3, accel: 20, turn: 2.0, specialTime: 3, recharge: 5, fire: true,
+      fly: { alt: 4.5, climb: 3.5, speed: 20, turn: 1.7 }, // в полёте перелетает всё ниже alt
+    },
+  },
 ];
 
 function part(parent, geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
@@ -122,8 +144,7 @@ function buildCroc() {
     legs.push({ pivot, side, phase: front === side > 0 ? 0 : Math.PI });
   }
 
-  const glow = nitroGlow(croc, 3.2, 6.5, -0.5);
-  finish(croc, glow);
+  finish(croc, null);
 
   let time = 0, gait = 0, jawOpen = 0, chompTimer = 0;
   const model = {
@@ -161,7 +182,6 @@ function buildCroc() {
       jawOpen += (target - jawOpen) * Math.min(1, dt * (chompTimer > 0 ? 25 : 10));
       jaw.rotation.x = jawOpen;
 
-      glow.visible = car.nitroActive;
     },
   };
   return model;
@@ -362,7 +382,7 @@ function buildGorynych() {
 
   finish(root, null);
 
-  let time = 0, gait = 0, flap = 0, alt = 0, chompTimer = 0, firing = false;
+  let time = 0, gait = 0, flap = 0, chompTimer = 0, firing = false;
   const model = {
     mesh: root,
     sound: 'dragon',
@@ -376,12 +396,12 @@ function buildGorynych() {
       const speed = Math.abs(car.speed);
       const move = Math.min(1, speed / 4);
       time += dt;
-      firing = car.nitroActive;
+      firing = car.firing;
 
       // Полёт: на скорости поднимается над дорогой
-      const flyTarget = speed > 14 ? 1.8 : 0;
-      alt += (flyTarget - alt) * Math.min(1, dt * 2);
-      const fly = alt / 1.8; // 0 — на земле, 1 — летит
+      // Высоту полёта задаёт физика (Пробел — взлёт/посадка)
+      const alt = car.altitude;
+      const fly = Math.min(1, alt / 4.5); // 0 — на земле, 1 — летит
       model.flying = fly > 0.3;
 
       gait += car.speed * dt * 1.6 * (1 - fly);
@@ -412,7 +432,8 @@ function buildGorynych() {
       chompTimer -= dt;
       for (const h of heads) {
         h.base.rotation.y = h.yaw + Math.sin(time * 1.3 + h.phase) * 0.12 + car.steer * 0.25;
-        h.base.rotation.x = -0.9 + 0.4 * fly + Math.sin(time * 1.7 + h.phase) * 0.08;
+        // в полёте шеи вытянуты вперёд, а при огне головы смотрят вниз, на добычу
+        h.base.rotation.x = -0.9 + 0.4 * fly + (firing ? 0.55 * fly : 0) + Math.sin(time * 1.7 + h.phase) * 0.08;
         h.segs.forEach((s, k) => { s.rotation.y = Math.sin(time * 2 + h.phase + k) * 0.06; });
 
         let target = firing ? 0.55 : Math.max(0, Math.sin(time * 0.9 + h.phase)) ** 10 * 0.4;

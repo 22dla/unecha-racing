@@ -14,7 +14,7 @@ export class Hud {
     this.scoreEl = this.el('score');
     this.popup = this.el('popup');
     this.mini = this.el('minimap').getContext('2d');
-    this.el('mapinfo').textContent = `${map.name} · ${map.source}` + (map.attribution ? ` · ${map.attribution}` : '');
+    this.el('mapinfo').textContent = [map.name, map.source, map.attribution].filter(Boolean).join(' · ');
     this.prerenderMap(world);
     this.resetScore();
   }
@@ -62,7 +62,7 @@ export class Hud {
       });
       if (close) ctx.closePath();
     };
-    const AREA_COLORS = { water: '#3d7fb8', forest: '#2f5a2a', park: '#3f7a35' };
+    const AREA_COLORS = { arena: '#b49a62', grass: '#6f9a45', water: '#3d7fb8', forest: '#2f5a2a', park: '#3f7a35' };
     for (const a of world.map.areas) {
       if (!AREA_COLORS[a.kind]) continue;
       ctx.fillStyle = AREA_COLORS[a.kind];
@@ -86,7 +86,7 @@ export class Hud {
   update(dt, car, animals) {
     this.speed.textContent = Math.round(Math.abs(car.speed) * 3.6);
     this.nitroFill.style.width = `${car.nitro * 100}%`;
-    this.status.textContent = car.nitroActive ? 'НИТРО' : car.road ? '' : 'ОБОЧИНА';
+    this.status.textContent = car.status;
     this.street.textContent = car.road?.name || '';
 
     // Дрифт: очки копятся, пока заносит, и зачисляются, когда занос закончился

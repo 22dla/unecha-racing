@@ -7,7 +7,7 @@ const TILE = 300; // здания и деревья режем на тайлы, 
 
 // Цвет и высота слоя для зон
 const AREA_STYLE = {
-  residential: [0x7ba354, 0.010], farmland: [0xa9a465, 0.015],
+  arena: [0xc9b07a, 0.008], residential: [0x7ba354, 0.010], farmland: [0xa9a465, 0.015],
   grass: [0x80ad52, 0.020], park: [0x6ba54a, 0.020], scrub: [0x6e8c49, 0.020],
   wetland: [0x60805a, 0.020], cemetery: [0x648f52, 0.020], forest: [0x456f36, 0.022],
   industrial: [0x8f8c82, 0.025], commercial: [0x9c968b, 0.025],
@@ -17,6 +17,8 @@ const WALLS = {
   house: [0xc9b98f, 0x8fb3c9, 0x9fc28a, 0xd8cfa8, 0xb89c7d, 0xe0ddd5, 0xd9b88a, 0xa8c3b0],
   apartment: [0xd9d4c7, 0xc4b9a6, 0xe3dccf, 0xb8b2a8],
   shed: [0x6e5a44, 0x7d6a55, 0x5e5650],
+  wall: [0x8a8178, 0x7f766c, 0x948a7e], tower: [0x7a7068], stand: [0x9c8f80, 0xa89a88, 0x8f8375],
+  pillar: [0xd8d0c0, 0xcfc6b4], ruin: [0xa09482, 0x948a7a], rock: [0x7d7a74, 0x8a8680, 0x6f6c66, 0x949089],
 };
 const ROOFS = [0x8b2e2a, 0x3f6e4a, 0x5b6770, 0x6b4a36, 0x355f8a, 0x7a7a7a];
 
@@ -81,17 +83,21 @@ export function buildCity(scene, map) {
     return found;
   }
 
-  function collides(x, z) {
+  // alt — высота полёта: здания ниже неё не мешают (Горыныч перелетает валуны)
+  function collides(x, z, alt = 0) {
     const list = buildGrid.get(key(cellOf(x), cellOf(z)));
     if (!list) return false;
     for (const b of list) {
-      if (x < b.bb.minX || x > b.bb.maxX || z < b.bb.minZ || z > b.bb.maxZ) continue;
+      if (b.h <= alt || x < b.bb.minX || x > b.bb.maxX || z < b.bb.minZ || z > b.bb.maxZ) continue;
       if (pointInPolygon(x, z, b.pts)) return true;
     }
     return false;
   }
 
-  return { roadAt, collides, bounds, roads, map, spawn: findSpawn(roads) };
+  const spawn = map.spawn
+    ? { position: new THREE.Vector3(map.spawn.x, 0, map.spawn.z), heading: map.spawn.heading }
+    : findSpawn(roads);
+  return { roadAt, collides, bounds, roads, map, spawn, hasRoads: roads.length > 0, arena: map.arena || null };
 }
 
 // Старт: улица Ленина у центра, иначе широкая асфальтовая дорога ближе к центру
