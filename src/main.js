@@ -117,11 +117,16 @@ function handleMenuKeys() {
   if (input.wasPressed('Enter') || input.wasPressed('Space')) startGame();
 }
 
+// Насколько далеко держать камеру — у каждой модели может быть своё (Горыныч большой)
+const DEFAULT_CAM = { back: 7.5, up: 3.2, look: 1, orbit: 9 };
+const camSettings = () => car.model.cam || DEFAULT_CAM;
+
 // В меню камера медленно облетает модель
 function updateMenuCamera(time) {
   const a = car.heading + Math.PI * 0.75 + time * 0.35;
-  camera.position.set(car.pos.x + Math.sin(a) * 9, 2.8, car.pos.z + Math.cos(a) * 9);
-  camera.lookAt(car.pos.x, 0.8, car.pos.z);
+  const cam = camSettings();
+  camera.position.set(car.pos.x + Math.sin(a) * cam.orbit, cam.up * 0.85, car.pos.z + Math.cos(a) * cam.orbit);
+  camera.lookAt(car.pos.x, cam.look * 0.8, car.pos.z);
   camera.fov = 55;
   camera.updateProjectionMatrix();
   sky.position.copy(camera.position);
@@ -135,11 +140,12 @@ const look = new THREE.Vector3();
 
 function updateCamera(dt) {
   fwd.set(Math.sin(car.heading), 0, Math.cos(car.heading));
-  desired.copy(car.pos).addScaledVector(fwd, -7.5);
-  desired.y += 3.2;
+  const cam = camSettings();
+  desired.copy(car.pos).addScaledVector(fwd, -cam.back);
+  desired.y += cam.up;
   camera.position.lerp(desired, 1 - Math.exp(-dt * 6));
   look.copy(car.pos).addScaledVector(fwd, 4);
-  look.y += 1;
+  look.y += cam.look;
   camera.lookAt(look);
   const targetFov = 65 + Math.min(20, Math.abs(car.speed) * 0.3) + (car.nitroActive ? 8 : 0);
   camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { distToSegment } from './geom.js';
 
 // Животные бродят у дорог вокруг игрока, разбегаются от крокодила и съедаются им.
 // Тех, кто остался далеко позади, убираем и подселяем новых впереди и вокруг.
@@ -111,7 +112,8 @@ export class Animals {
         this.spawn(cx, cz, 80, 200);
         continue;
       }
-      if (d < a.type.eatR || Math.hypot(a.x - sx, a.z - sz) < a.type.eatR) {
+      // Съеден, если оказался у отрезка "центр игрока → морда/кончик пламени"
+      if (distToSegment(a.x, a.z, cx, cz, sx, sz) < a.type.eatR) {
         this.burst(a);
         this.remove(i);
         eaten.push(a.type);

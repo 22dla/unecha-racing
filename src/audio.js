@@ -4,6 +4,7 @@
 // Наборы звуков игрока (model.sound):
 //   'engine' — спорткар: мотор с передачами, визг шин в заносе
 //   'croc'   — крокодил: шлепки лап, утробный рык (на нитро — рёв), шипение в заносе
+//   'dragon' — Змей Горыныч: тяжёлый топот, низкий рык, хлопки крыльев, гул пламени на нитро
 
 const GEARS = [0, 35, 70, 110, 155, 205, 999]; // границы передач, км/ч
 
@@ -106,6 +107,14 @@ export class Sound {
     this.skidGain = c.createGain();
     this.skidGain.gain.value = 0;
     noiseLoop().connect(this.skidFilter).connect(this.skidGain).connect(this.master);
+
+    // --- Пламя Горыныча: гудящий низкий шум ---
+    this.fireFilter = c.createBiquadFilter();
+    this.fireFilter.type = 'lowpass';
+    this.fireFilter.Q.value = 2;
+    this.fireGain = c.createGain();
+    this.fireGain.gain.value = 0;
+    noiseLoop().connect(this.fireFilter).connect(this.fireGain).connect(this.master);
   }
 
   // Каждый кадр
@@ -131,18 +140,20 @@ export class Sound {
       this.engGain.gain.setTargetAtTime(0, t, 0.05);
     }
 
-    // Крокодил: рык и шаги
-    if (kind === 'croc') {
+    // Крокодил и Горыныч: рык и шаги. Горыныч ниже и тяжелее, плюс хлопки крыльев.
+    const beast = kind === 'croc' || kind === 'dragon';
+    const dragon = kind === 'dragon';
+    if (beast) {
       const roar = car.nitroActive;
-      this.growlBand.frequency.setTargetAtTime(roar ? 420 : 130 + speed * 3, t, 0.1);
-      this.growlSaw.frequency.setTargetAtTime(roar ? 75 : 45 + speed * 0.4, t, 0.1);
-      this.growlLfo.frequency.setTargetAtTime(roar ? 32 : 14 + speed * 0.3, t, 0.1);
+      this.growlBand.frequency.setTargetAtTime(roar ? (dragon ? 300 : 420) : (dragon ? 90 : 130) + speed * (dragon ? 2 : 3), t, 0.1);
+      this.growlSaw.frequency.setTargetAtTime(roar ? (dragon ? 55 : 75) : (dragon ? 32 : 45) + speed * 0.4, t, 0.1);
+      this.growlLfo.frequency.setTargetAtTime(roar ? (dragon ? 24 : 32) : (dragon ? 10 : 14) + speed * 0.3, t, 0.1);
       const vol = !active ? 0.04 : roar ? 0.7 : throttle ? 0.2 + 0.15 * move : 0.05;
       this.growlGain.gain.setTargetAtTime(vol, t, 0.12);
 
       const steps = car.model.steps;
-      if (steps !== this.lastSteps && move > 0.1 && t - this.lastStepTime > 0.09) {
-        this.step(0.35 + 0.3 * move);
+      if (steps !== this.lastSteps && move > 0.1 && !car.model.flying && t - this.lastStepTime > 0.09) {
+        this.step(0.35 + 0.3 * move, dragon);
         this.lastStepTime = t;
       }
       this.lastSteps = steps;
@@ -150,10 +161,19 @@ export class Sound {
       this.growlGain.gain.setTargetAtTime(0, t, 0.05);
     }
 
+    if (dragon) {
+      const flaps = car.model.flaps;
+      if (flaps !== this.lastFlaps) this.whoosh(car.model.flying ? 0.55 : 0.2);
+      this.lastFlaps = flaps;
+    }
+    // Гул пламени
+    this.fireFilter.frequency.setTargetAtTime(600 + Math.random() * 700, t, 0.03);
+    this.fireGain.gain.setTargetAtTime(dragon && active && car.nitroActive ? 0.6 : 0, t, 0.08);
+
     // Занос
     const skid = active && car.drifting ? Math.min(1, Math.abs(car.lateral) / 10) : 0;
-    if (kind === 'croc') {
-      this.skidFilter.frequency.setTargetAtTime(5000, t, 0.05); // шипение
+    if (beast) {
+      this.skidFilter.frequency.setTargetAtTime(dragon ? 3500 : 5000, t, 0.05); // шипение
       this.skidFilter.Q.value = 0.8;
       this.skidGain.gain.setTargetAtTime(skid * 0.35, t, 0.08);
     } else {
@@ -163,20 +183,39 @@ export class Sound {
     }
   }
 
-  // Шлепок лапы
-  step(vol) {
+  // Шлепок лапы (heavy — тяжёлый топот Горыныча)
+  step(vol, heavy = false) {
     const c = this.ctx, t0 = c.currentTime;
     const o = c.createOscillator();
     o.type = 'sine';
-    o.frequency.setValueAtTime(90 + Math.random() * 20, t0);
-    o.frequency.exponentialRampToValueAtTime(40, t0 + 0.1);
+    o.frequency.setValueAtTime((heavy ? 60 : 90) + Math.random() * 20, t0);
+    o.frequency.exponentialRampToValueAtTime(heavy ? 25 : 40, t0 + (heavy ? 0.18 : 0.1));
     const g = c.createGain();
-    g.gain.setValueAtTime(vol, t0);
-    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.12);
+    g.gain.setValueAtTime(heavy ? vol * 1.5 : vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + (heavy ? 0.22 : 0.12));
     o.connect(g).connect(this.master);
     o.start(t0);
-    o.stop(t0 + 0.13);
-    this.noiseHit(t0, 600, 0.8, vol * 0.4, 0.05); // шорох по асфальту
+    o.stop(t0 + 0.25);
+    this.noiseHit(t0, heavy ? 350 : 600, 0.8, vol * 0.4, 0.05); // шорох по асфальту
+  }
+
+  // Взмах крыльев: нарастающий и спадающий шум
+  whoosh(vol) {
+    const c = this.ctx, t0 = c.currentTime;
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(300, t0);
+    bp.frequency.exponentialRampToValueAtTime(800, t0 + 0.12);
+    bp.frequency.exponentialRampToValueAtTime(250, t0 + 0.3);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.1);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.32);
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(t0, Math.random() * 0.6, 0.35);
   }
 
   noiseHit(t, freq, q, vol, dur) {
@@ -199,9 +238,11 @@ export class Sound {
   eat(type, playerSound) {
     if (!this.ctx) return;
     const t0 = this.ctx.currentTime;
-    if (playerSound === 'croc') {
-      this.noiseHit(t0, 2500, 3, 1.0, 0.03);
-      this.noiseHit(t0, 900, 2, 0.8, 0.05);
+    // Щелчок челюстей; у Горыныча три головы — три щелчка подряд
+    const clacks = playerSound === 'croc' ? 1 : playerSound === 'dragon' ? 3 : 0;
+    for (let i = 0; i < clacks; i++) {
+      this.noiseHit(t0 + i * 0.07, 2500 - i * 300, 3, 1.0, 0.03);
+      this.noiseHit(t0 + i * 0.07, 900 - i * 100, 2, 0.8, 0.05);
     }
     this.squeal(type.voice, t0 + 0.02);
     this.crunch(t0 + 0.18);
