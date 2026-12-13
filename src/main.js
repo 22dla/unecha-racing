@@ -174,7 +174,7 @@ renderer.setAnimationLoop(() => {
     car.update(dt, input, world);
     for (const type of animals.update(dt, car, time)) {
       car.chomp();
-      sound.eat(type, car.model.sound);
+      sound.eat(type, car.model);
       hud.addEat(type);
     }
     updateCamera(dt);

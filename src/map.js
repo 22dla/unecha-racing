@@ -11,10 +11,13 @@
 import { convertOsm } from './osm.js';
 import { populate } from './generate.js';
 import { generateArena } from './arena.js';
+import { generateField } from './field.js';
 
-// По умолчанию — арена. Город Унеча: открыть игру с ?map=unecha в адресе.
+// По умолчанию — поле. Арена: ?map=arena в адресе, город Унеча: ?map=unecha.
 export async function loadMap() {
-  if (new URLSearchParams(location.search).get('map') !== 'unecha') return generateArena();
+  const which = new URLSearchParams(location.search).get('map');
+  if (which === 'arena') return generateArena();
+  if (which !== 'unecha') return generateField();
 
   let map = null;
   try {

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { distToSegment } from './geom.js';
 
 // Живность бродит вокруг игрока, разбегается от него и съедается.
-// На арене все живут внутри стен; в городе — у дорог, а отставших подселяем заново.
+// На арене все живут внутри стен; в городе — у дорог; на поле — вокруг игрока.
+// В городе и на поле отставших убираем и подселяем заново поближе.
 //
 // gait — как двигается: walk (шагает), hop (прыгает), roll (катится), squish (пружинит)
 // voice — какой вопль издаёт, когда съедают (см. audio.js)
@@ -20,10 +21,15 @@ const TYPES = [
   { name: 'Колобок', voice: 'kolobok', gait: 'roll', points: 60, walk: 2.0, flee: 13.0, eatR: 1.5, weight: 5, build: buildKolobok, puff: 0xe8b040 },
   { name: 'Слизень', voice: 'slime', gait: 'squish', points: 35, walk: 1.2, flee: 5.0, eatR: 1.6, weight: 8, build: buildSlime, puff: 0x6fdc4a },
 ];
-const COUNT_CITY = 45;
-const COUNT_ARENA = 70;
+const SIZE = 2;             // во сколько раз твари крупнее «настоящих» — иначе их не разглядеть
+const EAT_BONUS = 1.6;      // насколько шире зона поедания у крупных тварей
+const COUNT_CITY = 70;
+const COUNT_ARENA = 110;
+const STUN_TIME = 3;        // сколько секунд тварь стоит столбом после рёва тираннозавра
 const FLEE_DIST = 22;      // с какого расстояния замечают игрока
 const DESPAWN_DIST = 280;  // в городе: дальше этого — убираем и подселяем нового
+const LOCAL_SPAWN = 130;   // на поле: твари живут не дальше этого от игрока
+const LOCAL_DESPAWN = 170; // на поле: дальше этого — убираем и подселяем нового
 const SEG_CELL = 100;      // ячейка сетки отрезков дорог для поиска места появления
 
 export class Animals {
@@ -32,10 +38,11 @@ export class Animals {
     this.world = world;
     this.arena = world.arena;
     this.count = this.arena ? COUNT_ARENA : COUNT_CITY;
+    this.local = !!this.arena?.local; // поле огромное: держим тварей рядом с игроком
     this.list = [];
     this.particles = [];
     this.totalWeight = TYPES.reduce((s, t) => s + t.weight, 0);
-    this.partGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+    this.partGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
 
     // Отрезки дорог по ячейкам, чтобы быстро находить дорогу рядом с точкой
     this.segGrid = new Map();
@@ -55,7 +62,7 @@ export class Animals {
   }
 
   populate(px, pz) {
-    for (let i = 0; i < this.count; i++) this.spawn(px, pz, 12, 160);
+    for (let i = 0; i < this.count; i++) this.spawn(px, pz, 12, this.local ? LOCAL_SPAWN : 160);
   }
 
   pickType() {
@@ -71,6 +78,15 @@ export class Animals {
 
   // Где поселить: на арене — где угодно внутри стен, в городе — на обочине
   findSpot(px, pz, minD, maxD) {
+    if (this.local) {
+      for (let i = 0; i < 60; i++) {
+        const ang = Math.random() * Math.PI * 2, d = minD + Math.sqrt(Math.random()) * (maxD - minD);
+        const x = px + Math.sin(ang) * d, z = pz + Math.cos(ang) * d;
+        if (this.insideArena(x, z, 10) && !this.world.collides(x, z)) return [x, z];
+      }
+      const a = this.arena; // игрок у самого края — селим ближе к центру
+      return [px + (a.cx - px) * 0.3, pz + (a.cz - pz) * 0.3];
+    }
     if (this.arena) {
       const a = this.arena;
       for (let i = 0; i < 60; i++) {
@@ -105,14 +121,18 @@ export class Animals {
   spawn(px, pz, minD, maxD) {
     const type = this.pickType();
     const [x, z] = this.findSpot(px, pz, minD, maxD);
-    const mesh = type.build();
+    // Внешняя группа — для анимации (прыжки, сплющивание), внутренняя — увеличенная модель
+    const body = type.build();
+    body.scale.setScalar(SIZE);
+    const mesh = new THREE.Group();
+    mesh.add(body);
     mesh.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     mesh.rotation.order = 'YXZ'; // сначала курс, потом наклон (для прыгунов)
     mesh.position.set(x, 0, z);
     this.scene.add(mesh);
     this.list.push({
-      type, mesh, legs: mesh.userData.legs || [], roll: mesh.userData.roll, x, z,
-      heading: Math.random() * Math.PI * 2, target: 0, speed: 0, timer: 0,
+      type, mesh, legs: body.userData.legs || [], roll: body.userData.roll, x, z,
+      heading: Math.random() * Math.PI * 2, target: 0, speed: 0, timer: 0, stun: 0,
       phase: Math.random() * 10, id: Math.random() * 100, fleeing: false,
     });
   }
@@ -131,27 +151,38 @@ export class Animals {
     // Высоко в воздухе головами до земли не достать — только огнём
     const canEat = player.altitude < 2 || player.firing;
     const eaten = [];
+    // Рёв тираннозавра: все рядом цепенеют от ужаса
+    const roared = player.roarId !== undefined && player.roarId !== this.lastRoar;
+    this.lastRoar = player.roarId;
 
     for (let i = this.list.length - 1; i >= 0; i--) {
       const a = this.list[i];
       const dx = a.x - cx, dz = a.z - cz, d = Math.hypot(dx, dz);
 
-      if (!this.arena && d > DESPAWN_DIST) {
+      if ((!this.arena && d > DESPAWN_DIST) || (this.local && d > LOCAL_DESPAWN)) {
         this.remove(i);
-        this.spawn(cx, cz, 80, 200);
+        if (this.local) this.spawn(cx, cz, 60, LOCAL_SPAWN);
+        else this.spawn(cx, cz, 80, 200);
         continue;
       }
       // Съеден, если оказался у отрезка "центр игрока → морда/кончик пламени"
-      if (canEat && distToSegment(a.x, a.z, cx, cz, sx, sz) < a.type.eatR) {
+      if (canEat && distToSegment(a.x, a.z, cx, cz, sx, sz) < a.type.eatR * EAT_BONUS) {
         this.burst(a);
         this.remove(i);
         eaten.push(a.type);
-        this.spawn(cx, cz, this.arena ? 40 : 80, 200);
+        if (this.local) this.spawn(cx, cz, 40, LOCAL_SPAWN);
+        else this.spawn(cx, cz, this.arena ? 40 : 80, 200);
         continue;
       }
 
-      // Поведение: удирать зигзагом или бродить
-      if (d < FLEE_DIST) {
+      if (roared && d < player.roarRadius) a.stun = STUN_TIME * (0.8 + Math.random() * 0.4);
+
+      // Поведение: стоять в оцепенении, удирать зигзагом или бродить
+      if (a.stun > 0) {
+        a.stun -= dt;
+        a.speed = 0;
+        a.fleeing = false;
+      } else if (d < FLEE_DIST) {
         a.fleeing = true;
         a.target = Math.atan2(dx, dz) + Math.sin(time * 3 + a.id) * 0.6;
         a.speed = a.type.flee;
@@ -178,6 +209,8 @@ export class Animals {
       }
 
       this.animate(a, dt);
+      // В оцепенении мелко дрожит
+      a.mesh.rotation.z = a.stun > 0 ? Math.sin(time * 40 + a.id) * 0.08 : 0;
     }
 
     this.updateParticles(dt);
@@ -211,7 +244,7 @@ export class Animals {
         });
         y = Math.abs(Math.sin(a.phase)) * 0.05 * moving;
     }
-    a.mesh.position.set(a.x, y, a.z);
+    a.mesh.position.set(a.x, y * SIZE, a.z);
     a.mesh.rotation.y = a.heading;
   }
 
@@ -219,7 +252,7 @@ export class Animals {
   burst(a) {
     for (let i = 0; i < 14; i++) {
       const m = new THREE.Mesh(this.partGeo, mat(i % 3 ? a.type.puff : 0xb02020));
-      m.position.set(a.x, 0.6, a.z);
+      m.position.set(a.x, 0.6 * SIZE, a.z);
       m.userData.vel = new THREE.Vector3((Math.random() - 0.5) * 7, 3 + Math.random() * 5, (Math.random() - 0.5) * 7);
       m.userData.life = 1 + Math.random() * 0.4;
       this.scene.add(m);

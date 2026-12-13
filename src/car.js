@@ -3,7 +3,7 @@ import { MODELS } from './models.js';
 
 // Игрок. Две физики:
 //  • машина (спорткар): инерция, занос на ручнике, нитро;
-//  • ходьба (крокодил, Горыныч): разворот на месте, без заносов, умения на Shift/Пробел.
+//  • ходьба (крокодил, Горыныч, тираннозавр): разворот на месте, без заносов, умения на Shift/Пробел.
 // Какая физика у модели — задаётся в models.js (поле physics). Внешний вид — там же.
 
 // --- машина ---
@@ -36,6 +36,10 @@ export class Car {
     this.firing = false;
     this.lungeTime = 0;
     this.lungeCooldown = 0;
+    this.roarTime = 0;                // тираннозавр: сколько ещё длится рёв
+    this.roarCooldown = 0;
+    this.roarId = 0;                  // растёт с каждым рёвом — так животные узнают о новом рёве
+    this.roarRadius = 0;
 
     this.scene = scene;
     this.setModel(modelId);
@@ -68,6 +72,8 @@ export class Car {
     this.altitude = 0;
     this.flying = false;
     this.nitro = 1;
+    this.roarTime = 0;
+    this.roarCooldown = 0;
   }
 
   update(dt, input, world) {
@@ -131,8 +137,17 @@ export class Car {
     const pressedSpace = input.wasPressed ? input.wasPressed('Space') : false;
     this.lungeTime -= dt;
     this.lungeCooldown -= dt;
+    this.roarTime -= dt;
+    this.roarCooldown -= dt;
 
-    // Пробел: взлёт/посадка (Горыныч) или бросок (крокодил)
+    // Пробел: взлёт/посадка (Горыныч), бросок (крокодил) или рёв (тираннозавр)
+    if (pressedSpace && P.roar && this.roarCooldown <= 0) {
+      this.roarTime = P.roar.time;
+      this.roarCooldown = P.roar.cooldown;
+      this.roarRadius = P.roar.radius;
+      this.roarId++;
+    }
+    const roaring = this.roarTime > 0;
     if (pressedSpace && P.fly) this.flying = !this.flying;
     if (pressedSpace && P.lunge && this.lungeCooldown <= 0) {
       this.lungeTime = P.lunge.time;
@@ -146,7 +161,8 @@ export class Car {
     else this.nitro = Math.min(1, this.nitro + dt / P.recharge);
     this.firing = !!P.fire && special;
     const sprint = !P.fire && special;
-    this.nitroActive = special || lunging;
+    this.nitroActive = special || lunging || roaring;
+    this.roaring = roaring;
 
     // Высота полёта
     const altTarget = this.flying ? P.fly.alt : 0;
@@ -158,6 +174,7 @@ export class Car {
     if (input.throttle) target = airborne ? P.fly.speed : sprint ? P.sprint : P.walk;
     else if (input.brake) target = -P.back;
     if (lunging) target = P.lunge.speed;
+    if (roaring) target *= 0.3; // ревёт, почти стоя на месте
     const accel = airborne ? P.accel * 0.6 : P.accel;
     const diff = target - this.speed;
     // тормозим резче, чем разгоняемся
@@ -172,7 +189,7 @@ export class Car {
     this.vel.set(Math.sin(this.heading) * this.speed, Math.cos(this.heading) * this.speed);
     this.lateral = 0;
     this.drifting = false;
-    this.status = this.firing ? 'ОГОНЬ!' : lunging ? 'БРОСОК!' : sprint ? 'СПРИНТ' : airborne ? 'ПОЛЁТ' : '';
+    this.status = this.firing ? 'ОГОНЬ!' : roaring ? 'РЁВ!' : lunging ? 'БРОСОК!' : sprint ? 'СПРИНТ' : airborne ? 'ПОЛЁТ' : '';
   }
 
   // ---------- Движение со столкновениями ----------

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Модели игрока. Каждая build() возвращает:
 //   mesh    — объект Three.js, смотрит вдоль +Z
 //   reach   — на каком расстоянии впереди центра "рот"/бампер (для поедания)
-//   sound   — набор звуков: 'engine' (мотор, визг шин) или 'croc' (шаги, рык, шипение)
+//   sound   — набор звуков: 'engine' (мотор), 'croc', 'dragon', 'rex' или 'lion' (шаги, рык) — см. audio.js
 //   steps   — счётчик шагов (для звука шагов), у машины не меняется
 //   cam     — необязательно: { back, up, look, orbit } — как далеко держать камеру
 //   update(car, dt) — анимация по состоянию машины (скорость, руль, занос, нитро)
@@ -32,6 +32,33 @@ export const MODELS = [
     physics: {
       walk: 7, sprint: 7, back: 3, accel: 20, turn: 2.0, specialTime: 3, recharge: 5, fire: true,
       fly: { alt: 4.5, climb: 3.5, speed: 20, turn: 1.7 }, // в полёте перелетает всё ниже alt
+    },
+  },
+  {
+    id: 'reddragon', name: 'Красный дракон', build: buildRedDragon,
+    desc: 'Одна голова, огромные крылья: летает быстрее всех и жжёт длинной струёй огня',
+    help: 'W/S вперёд/назад · A/D поворот · Пробел взлететь/сесть · Shift огонь · R респаун · M звук · Esc меню',
+    physics: {
+      walk: 8, sprint: 8, back: 3, accel: 22, turn: 2.2, specialTime: 4, recharge: 5, fire: true,
+      fly: { alt: 4.5, climb: 4.5, speed: 28, turn: 2.0 },
+    },
+  },
+  {
+    id: 'lion', name: 'Лев', build: buildLion,
+    desc: 'Царь зверей: быстрый бег и прыжок на добычу',
+    help: 'W/S вперёд/назад · A/D поворот · Shift бег · Пробел прыжок · R респаун · M звук · Esc меню',
+    physics: {
+      walk: 9, sprint: 20, back: 3.5, accel: 34, turn: 3.0, specialTime: 3.5, recharge: 6,
+      lunge: { speed: 30, time: 0.5, cooldown: 1.5 },
+    },
+  },
+  {
+    id: 'rex', name: 'Тираннозавр', build: buildRex,
+    desc: 'Огромный, бегает на двух ногах, от его рёва все цепенеют',
+    help: 'W/S вперёд/назад · A/D поворот · Shift бег · Пробел рёв · R респаун · M звук · Esc меню',
+    physics: {
+      walk: 8, sprint: 17, back: 3, accel: 18, turn: 1.9, specialTime: 4, recharge: 6,
+      roar: { time: 1.3, cooldown: 5, radius: 35 }, // в радиусе radius твари замирают от страха
     },
   },
 ];
@@ -241,16 +268,35 @@ function buildCar() {
   };
 }
 
-// ---------- Змей Горыныч ----------
-// Три головы на шеях, крылья, хвост со стрелой. На скорости взлетает, на нитро дышит огнём.
+// ---------- Драконы: Змей Горыныч и Красный дракон ----------
+// Головы на шеях, крылья, хвост со стрелой. Пробел — взлёт, Shift — огонь.
+// Оба строятся одной функцией buildDragon, отличаются настройками.
 
 function buildGorynych() {
+  return buildDragon({
+    colors: { skin: 0x3d7a3a, dark: 0x24502a, belly: 0xd9c46a, horn: 0xe8dcc0, wing: 0x8a3a2a, eye: 0xff3a10, eyeGlow: 0x661000 },
+    // [номер, сдвиг по x, разворот шеи в сторону]
+    heads: [[0, -0.45, -0.45], [1, 0, 0], [2, 0.45, 0.45]],
+    neckSegs: 4, wingScale: 1, fireScale: 1, reach: 3.6, fireReach: 7,
+  });
+}
+
+function buildRedDragon() {
+  return buildDragon({
+    colors: { skin: 0xb3201a, dark: 0x5e0d0b, belly: 0xf0a040, horn: 0x2a2020, wing: 0x7a1010, eye: 0xffe020, eyeGlow: 0x664400 },
+    heads: [[0, 0, 0]],
+    neckSegs: 6, wingScale: 1.45, fireScale: 1.6, reach: 4, fireReach: 9, bigHorns: true,
+  });
+}
+
+function buildDragon(opt) {
+  const C = opt.colors;
   const root = new THREE.Group();
   const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
-  const skin = flat(0x3d7a3a), dark = flat(0x24502a), belly = flat(0xd9c46a), horn = flat(0xe8dcc0);
-  const wingMat = flat(0x8a3a2a, { side: THREE.DoubleSide });
+  const skin = flat(C.skin), dark = flat(C.dark), belly = flat(C.belly), horn = flat(C.horn);
+  const wingMat = flat(C.wing, { side: THREE.DoubleSide });
   const white = flat(0xf4f1e6), mouth = flat(0xb03040);
-  const eyeMat = flat(0xff3a10, { emissive: 0x661000 });
+  const eyeMat = flat(C.eye, { emissive: C.eyeGlow });
   const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
   const sphere = new THREE.SphereGeometry(1, 12, 8);
   const spike = new THREE.ConeGeometry(0.12, 0.35, 4);
@@ -275,9 +321,9 @@ function buildGorynych() {
     part(body, spike, dark, 0, top - 0.05, z);
   }
 
-  // Три шеи с головами: левая, средняя, правая
+  // Шеи с головами (у Горыныча три: левая, средняя, правая)
   const heads = [];
-  for (const [i, x, yaw] of [[0, -0.45, -0.45], [1, 0, 0], [2, 0.45, 0.45]]) {
+  for (const [i, x, yaw] of opt.heads) {
     const base = new THREE.Group();
     base.position.set(x, 1.9, 1.1);
     base.rotation.set(-0.9, yaw, 0, 'YXZ'); // шея растёт вверх-вперёд и веером в стороны
@@ -285,17 +331,18 @@ function buildGorynych() {
 
     const segs = [];
     let parent = base, r = 0.26;
-    for (let s = 0; s < 4; s++) {
+    const bend = 0.28 * 4 / opt.neckSegs; // общий изгиб шеи одинаковый при любой длине
+    for (let s = 0; s < opt.neckSegs; s++) {
       const seg = new THREE.Group();
       if (s > 0) {
         seg.position.z = 0.5;
-        seg.rotation.x = 0.28; // изгиб шеи вперёд, как у лебедя
+        seg.rotation.x = bend; // изгиб шеи вперёд, как у лебедя
       }
       parent.add(seg);
       part(seg, new THREE.CylinderGeometry(r * 0.85, r, 0.58, 7).rotateX(Math.PI / 2).translate(0, 0, 0.25), skin);
       segs.push(seg);
       parent = seg;
-      r *= 0.85;
+      r *= 1 - 0.6 / opt.neckSegs;
     }
 
     const head = new THREE.Group();
@@ -307,7 +354,12 @@ function buildGorynych() {
     for (const s of [-1, 1]) {
       part(head, sphere, eyeMat, s * 0.15, 0.17, 0.25, 0.07, 0.06, 0.06);
       part(head, sphere, black, s * 0.15, 0.18, 0.3, 0.02, 0.05, 0.015);
-      part(head, new THREE.ConeGeometry(0.06, 0.38, 5), horn, s * 0.12, 0.32, -0.05).rotation.x = -0.6;
+      if (opt.bigHorns) { // длинные загнутые назад рога и шипы на скулах
+        part(head, new THREE.ConeGeometry(0.08, 0.7, 5), horn, s * 0.13, 0.38, -0.2).rotation.x = -1.1;
+        part(head, new THREE.ConeGeometry(0.05, 0.3, 4), horn, s * 0.26, 0.05, 0.05).rotation.set(-1.3, 0, -s * 0.6);
+      } else {
+        part(head, new THREE.ConeGeometry(0.06, 0.38, 5), horn, s * 0.12, 0.32, -0.05).rotation.x = -0.6;
+      }
       part(head, sphere, dark, s * 0.07, 0.1, 0.79, 0.03, 0.025, 0.03);
     }
     for (let z = 0.3; z <= 0.76; z += 0.11) {
@@ -326,6 +378,7 @@ function buildGorynych() {
     // Пламя из пасти (видно только на нитро)
     const fire = new THREE.Group();
     fire.position.set(0, -0.02, 0.8);
+    fire.userData.k = opt.fireScale;
     fire.visible = false;
     head.add(fire);
     for (const [g, m] of [[fireOuterGeo, fireOuterMat], [fireInnerGeo, fireInnerMat]]) {
@@ -345,8 +398,9 @@ function buildGorynych() {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.75, 2.05, 0.5);
     body.add(pivot);
-    part(pivot, wingGeo, wingMat, 0, 0, 0, side, 1, 1);
-    part(pivot, boneGeo, dark, side * 1.5, 0.02, 0.15);
+    const ws = opt.wingScale;
+    part(pivot, wingGeo, wingMat, 0, 0, 0, side * ws, 1, ws);
+    part(pivot, boneGeo, dark, side * 1.5 * ws, 0.02, 0.15 * ws, ws, 1, 1);
     wings.push({ pivot, side });
   }
 
@@ -390,7 +444,8 @@ function buildGorynych() {
     steps: 0,
     flaps: 0,
     flying: false,
-    get reach() { return firing ? 7 : 3.6; }, // огнём достаёт дальше
+    clacks: opt.heads.length, // сколько пастей щёлкает, когда кого-то съели
+    get reach() { return firing ? opt.fireReach : opt.reach; }, // огнём достаёт дальше
     chomp() { chompTimer = 0.35; },
     update(car, dt) {
       const speed = Math.abs(car.speed);
@@ -443,10 +498,328 @@ function buildGorynych() {
 
         h.fire.visible = firing;
         if (firing) {
-          const f = 0.8 + Math.random() * 0.4;
-          h.fire.scale.set(f, f, 0.8 + Math.random() * 0.5);
+          const f = 0.8 + Math.random() * 0.4, k = h.fire.userData.k;
+          h.fire.scale.set(f * k, f * k, (0.8 + Math.random() * 0.5) * k);
         }
       }
+    },
+  };
+  return model;
+}
+
+// ---------- Тираннозавр ----------
+// Ходит на двух огромных ногах, туловище горизонтально, хвост — противовес голове.
+// Крошечные ручки. На Пробел задирает голову и ревёт.
+
+function buildRex() {
+  const root = new THREE.Group();
+  const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true, ...extra });
+  const skin = flat(0x6b6a3a), dark = flat(0x3f3f22), belly = flat(0xc9b98a), stripe = flat(0x4a3a20);
+  const white = flat(0xf4f1e6), mouth = flat(0xa02a35), claw = flat(0x2a241c);
+  const eyeMat = flat(0xffb020, { emissive: 0x442200 });
+  const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const sphere = new THREE.SphereGeometry(1, 12, 8);
+  const toothDown = new THREE.ConeGeometry(0.05, 0.2, 4).rotateX(Math.PI);
+  const toothUp = new THREE.ConeGeometry(0.045, 0.16, 4);
+  const clawGeo = new THREE.ConeGeometry(0.06, 0.25, 4).rotateX(Math.PI / 2);
+  const HIP = 2.38;
+
+  // body качается при шаге; ноги крепятся к root, чтобы не проваливались в землю
+  const body = new THREE.Group();
+  body.position.set(0, HIP, 0);
+  root.add(body);
+
+  // Туловище, брюхо, полосы, гребень
+  part(body, sphere, skin, 0, 0.35, 0.2, 0.95, 1.0, 1.8);
+  part(body, sphere, belly, 0, 0.05, 0.4, 0.85, 0.85, 1.55);
+  for (let z = -1.0; z <= 1.2; z += 0.55) part(body, sphere, stripe, 0, 0.75, z, 0.75, 0.55, 0.12);
+  for (let z = -1.3; z <= 1.4; z += 0.3) {
+    const top = 0.35 + 1.0 * Math.sqrt(Math.max(0, 1 - ((z - 0.2) / 1.8) ** 2));
+    part(body, new THREE.ConeGeometry(0.1, 0.25, 4), dark, 0, top, z);
+  }
+
+  // Шея и голова
+  const neck = new THREE.Group();
+  neck.position.set(0, 0.85, 1.6);
+  body.add(neck);
+  part(neck, new THREE.CylinderGeometry(0.45, 0.6, 1.0, 8).rotateX(-0.9), skin, 0, 0.2, 0.25);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.55, 0.65);
+  neck.add(head);
+  part(head, new THREE.BoxGeometry(0.95, 0.8, 1.1), skin, 0, 0.15, 0.35);    // затылок
+  part(head, new THREE.BoxGeometry(0.8, 0.55, 1.2), skin, 0, 0.1, 1.25);     // морда
+  part(head, sphere, skin, 0, 0.1, 1.85, 0.4, 0.28, 0.2);                    // кончик носа
+  for (const s of [-1, 1]) {
+    part(head, new THREE.BoxGeometry(0.22, 0.14, 0.45), dark, s * 0.33, 0.6, 0.55); // надбровья
+    part(head, sphere, eyeMat, s * 0.44, 0.4, 0.6, 0.09, 0.1, 0.1);
+    part(head, sphere, black, s * 0.5, 0.41, 0.64, 0.02, 0.08, 0.03);
+    part(head, sphere, dark, s * 0.15, 0.3, 1.95, 0.05, 0.04, 0.04);             // ноздри
+  }
+  for (let z = 0.6; z <= 1.85; z += 0.17) {
+    for (const s of [-1, 1]) part(head, toothDown, white, s * 0.34, -0.22, z);
+  }
+
+  // Нижняя челюсть на шарнире
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.15, 0.2);
+  head.add(jaw);
+  part(jaw, new THREE.BoxGeometry(0.78, 0.3, 1.6), belly, 0, -0.18, 0.8);
+  part(jaw, new THREE.BoxGeometry(0.62, 0.02, 1.45), mouth, 0, -0.02, 0.8);
+  for (let z = 0.4; z <= 1.5; z += 0.17) {
+    for (const s of [-1, 1]) part(jaw, toothUp, white, s * 0.31, 0.06, z);
+  }
+
+  // Крошечные ручки
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(s * 0.7, 0.0, 1.45);
+    body.add(pivot);
+    part(pivot, new THREE.CylinderGeometry(0.1, 0.08, 0.45, 5).translate(0, -0.22, 0), skin);
+    const fore = new THREE.Group();
+    fore.position.y = -0.42;
+    fore.rotation.x = -1.1;
+    pivot.add(fore);
+    part(fore, new THREE.CylinderGeometry(0.07, 0.06, 0.38, 5).translate(0, -0.19, 0), skin);
+    for (const cx of [-0.04, 0.04]) part(fore, clawGeo, claw, cx, -0.4, 0.04);
+    arms.push({ pivot, fore, side: s });
+  }
+
+  // Хвост из сегментов
+  const tail = [];
+  let parent = body, r = 0.75;
+  for (let i = 0; i < 8; i++) {
+    const seg = new THREE.Group();
+    if (i === 0) seg.position.set(0, 0.35, -1.4);
+    else seg.position.set(0, 0, -0.65);
+    seg.rotation.x = -0.04;
+    parent.add(seg);
+    part(seg, new THREE.CylinderGeometry(r * 0.8, r, 0.72, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.32), skin, 0, 0, 0, 1, 0.9, 1);
+    if (i % 2 === 0) part(seg, sphere, stripe, 0, r * 0.65, -0.32, r * 0.7, r * 0.3, 0.1);
+    tail.push(seg);
+    parent = seg;
+    r *= 0.8;
+  }
+
+  // Ноги: бедро (качается в тазу), голень (сгибается в колене), ступня с когтями
+  const legs = [];
+  for (const [s, phase] of [[1, 0], [-1, Math.PI]]) {
+    const hip = new THREE.Group();
+    hip.position.set(s * 0.75, HIP, 0);
+    root.add(hip);
+    part(hip, sphere, skin, 0, -0.1, 0.05, 0.5, 0.75, 0.65);  // мощное бедро
+    const thigh = new THREE.Group();
+    hip.add(thigh);
+    part(thigh, new THREE.CylinderGeometry(0.4, 0.28, 1.2, 7).translate(0, -0.6, 0), skin);
+    const knee = new THREE.Group();
+    knee.position.y = -1.2;
+    thigh.add(knee);
+    part(knee, new THREE.CylinderGeometry(0.25, 0.17, 1.2, 6).translate(0, -0.6, 0), skin);
+    const foot = new THREE.Group();
+    foot.position.y = -1.2;
+    knee.add(foot);
+    part(foot, new THREE.BoxGeometry(0.5, 0.16, 0.75), dark, 0, -0.04, 0.25);
+    for (const cx of [-0.17, 0, 0.17]) part(foot, clawGeo, claw, cx, -0.06, 0.7);
+    legs.push({ thigh, knee, foot, phase });
+  }
+
+  finish(root, null);
+
+  let time = 0, gait = 0, jawOpen = 0, chompTimer = 0, roarLift = 0;
+  const model = {
+    mesh: root,
+    reach: 4.2,
+    sound: 'rex',
+    cam: { back: 13, up: 6.5, look: 3, orbit: 15 },
+    steps: 0,
+    chomp() { chompTimer = 0.35; },
+    update(car, dt) {
+      const speed = Math.abs(car.speed);
+      const move = Math.min(1, speed / 4);
+      const run = Math.min(1, Math.max(0, (speed - 9) / 6)); // 0 — шаг, 1 — бег
+      time += dt;
+      gait += car.speed * dt * 0.9;
+      model.steps = Math.floor(gait / Math.PI); // нога касается земли каждые пол-оборота
+
+      // Ноги: колено вперёд, голень назад; при шаге бедро качается, колено подгибается
+      for (const leg of legs) {
+        const p = gait + leg.phase;
+        const swing = Math.sin(p) * (0.45 + 0.2 * run) * move;
+        const lift = Math.max(0, Math.cos(p)) * (0.5 + 0.4 * run) * move; // нога в воздухе — сгибаем сильнее
+        leg.thigh.rotation.x = -0.35 - swing - lift * 0.4;
+        leg.knee.rotation.x = 0.7 + lift;
+        leg.foot.rotation.x = -(leg.thigh.rotation.x + leg.knee.rotation.x); // ступня параллельна земле
+      }
+
+      // Туловище: покачивание при шаге, на бегу наклоняется вперёд
+      roarLift += ((car.roaring ? 1 : 0) - roarLift) * Math.min(1, dt * 6);
+      body.position.y = HIP - Math.abs(Math.cos(gait)) * 0.12 * move + 0.08;
+      body.rotation.x = 0.08 * run - 0.15 * roarLift;
+      body.rotation.z = Math.sin(gait) * 0.04 * move + Math.sin(time * 30) * 0.015 * roarLift;
+
+      // Хвост — противовес, мотается в такт шагам
+      tail.forEach((seg, i) => {
+        seg.rotation.y = Math.sin(gait - i * 0.5) * 0.05 * move + Math.sin(time * 1.2 - i * 0.5) * 0.04 - car.steer * 0.05;
+        seg.rotation.x = -0.04 + 0.03 * run;
+      });
+
+      // Голова: смотрит в поворот, при рёве задирается вверх
+      neck.rotation.y = car.steer * 0.2 + Math.sin(time * 0.7) * 0.06 * (1 - move);
+      neck.rotation.x = -0.6 * roarLift + Math.sin(gait * 2) * 0.03 * move;
+      head.rotation.x = -0.25 * roarLift;
+
+      // Ручки смешно болтаются
+      for (const a of arms) {
+        a.pivot.rotation.x = -0.3 + Math.sin(gait * 2 + a.side) * 0.3 * move + Math.sin(time * 25) * 0.4 * roarLift;
+        a.fore.rotation.x = -1.1 + Math.sin(time * 3 + a.side) * 0.15;
+      }
+
+      // Пасть
+      chompTimer -= dt;
+      let target = car.roaring ? 0.95 : car.nitroActive ? 0.35 : Math.max(0, Math.sin(time * 0.7)) ** 10 * 0.3;
+      if (chompTimer > 0) target = chompTimer > 0.17 ? 0.8 : 0;
+      jawOpen += (target - jawOpen) * Math.min(1, dt * (chompTimer > 0 ? 25 : 10));
+      jaw.rotation.x = jawOpen;
+    },
+  };
+  return model;
+}
+
+// ---------- Лев ----------
+// Песочный, с пышной гривой и кисточкой на хвосте. На бегу скачет галопом,
+// на Пробел прыгает на добычу дугой, вытянув лапы и раскрыв пасть.
+
+function buildLion() {
+  const root = new THREE.Group();
+  const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...extra });
+  const fur = flat(0xd9a650), light = flat(0xf0d9a0), mane = flat(0x8a4a1c), maneDark = flat(0x6a3410);
+  const nose = flat(0x4a2a20), white = flat(0xf4f1e6), mouth = flat(0xa02a35);
+  const eyeMat = flat(0xf0c030, { emissive: 0x332200 });
+  const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const sphere = new THREE.SphereGeometry(1, 12, 8);
+  const fang = new THREE.ConeGeometry(0.03, 0.12, 4);
+  const S = 1.3; // лев чуть крупнее настоящего, чтобы смотрелся рядом с тварями
+
+  const lion = new THREE.Group();
+  lion.scale.setScalar(S);
+  root.add(lion);
+  const body = new THREE.Group(); // прыгает и качается целиком, вместе с лапами
+  lion.add(body);
+
+  // Туловище: грудь мощнее, живот светлее
+  part(body, sphere, fur, 0, 1.05, -0.1, 0.42, 0.42, 0.95);
+  part(body, sphere, fur, 0, 1.08, 0.5, 0.47, 0.48, 0.5);
+  part(body, sphere, light, 0, 0.85, 0.05, 0.36, 0.25, 0.8);
+
+  // Голова с гривой
+  const head = new THREE.Group();
+  head.position.set(0, 1.38, 1.0);
+  body.add(head);
+  part(head, sphere, mane, 0, 0, -0.08, 0.6, 0.62, 0.45);
+  // лохматые пряди гривы торчат во все стороны
+  const up = new THREE.Vector3(0, 0, 1), n = new THREE.Vector3();
+  const tuft = new THREE.ConeGeometry(0.14, 0.45, 5).rotateX(Math.PI / 2);
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2;
+    n.set(Math.sin(a), Math.cos(a), -0.5).normalize();
+    const t = part(head, tuft, i % 2 ? mane : maneDark, n.x * 0.5, n.y * 0.52, -0.1 + n.z * 0.2);
+    t.quaternion.setFromUnitVectors(up, n);
+  }
+  part(head, sphere, fur, 0, 0.02, 0.22, 0.32, 0.33, 0.3);
+  part(head, new THREE.BoxGeometry(0.34, 0.2, 0.3), light, 0, -0.08, 0.47); // морда
+  part(head, sphere, nose, 0, 0.03, 0.62, 0.07, 0.05, 0.04);
+  for (const s of [-1, 1]) {
+    part(head, sphere, eyeMat, s * 0.13, 0.14, 0.45, 0.055, 0.05, 0.03);
+    part(head, sphere, black, s * 0.13, 0.14, 0.48, 0.02, 0.04, 0.01);
+    part(head, sphere, fur, s * 0.24, 0.32, 0.12, 0.08, 0.08, 0.04); // уши
+    part(head, fang, white, s * 0.09, -0.2, 0.56).rotation.x = Math.PI;
+  }
+  const jaw = new THREE.Group();
+  jaw.position.set(0, -0.18, 0.3);
+  head.add(jaw);
+  part(jaw, new THREE.BoxGeometry(0.28, 0.08, 0.28), light, 0, -0.04, 0.15);
+  part(jaw, new THREE.BoxGeometry(0.22, 0.02, 0.24), mouth, 0, 0.005, 0.15);
+  for (const s of [-1, 1]) part(jaw, fang, white, s * 0.08, 0.04, 0.25);
+
+  // Лапы: бедро и голень, мягкая ступня
+  const legs = [];
+  for (const [x, z, front] of [[0.25, 0.65, true], [-0.25, 0.65, true], [0.25, -0.75, false], [-0.25, -0.75, false]]) {
+    const hip = new THREE.Group();
+    hip.position.set(x, 1.0, z);
+    body.add(hip);
+    part(hip, new THREE.CylinderGeometry(0.15, 0.11, 0.55, 6).translate(0, -0.27, 0), fur);
+    const knee = new THREE.Group();
+    knee.position.y = -0.52;
+    hip.add(knee);
+    part(knee, new THREE.CylinderGeometry(0.1, 0.09, 0.45, 6).translate(0, -0.22, 0), fur);
+    part(knee, new THREE.BoxGeometry(0.2, 0.08, 0.26), light, 0, -0.45, 0.05);
+    // шаг: по диагонали; галоп: передние вместе, задние вместе
+    legs.push({ hip, knee, front, walkPhase: front === x > 0 ? 0 : Math.PI, gallopPhase: (front ? 0 : Math.PI * 0.7) + (x > 0 ? 0.3 : 0) });
+  }
+
+  // Хвост с кисточкой
+  const tail = [];
+  let parent = body;
+  for (let i = 0; i < 6; i++) {
+    const seg = new THREE.Group();
+    if (i === 0) { seg.position.set(0, 1.15, -1.0); seg.rotation.x = -0.7; } // сначала вниз-назад
+    else { seg.position.z = -0.22; seg.rotation.x = 0.2; }                 // потом загибается вверх
+    parent.add(seg);
+    part(seg, new THREE.CylinderGeometry(0.035, 0.045, 0.24, 5).rotateX(Math.PI / 2).translate(0, 0, -0.11), fur);
+    tail.push(seg);
+    parent = seg;
+  }
+  part(parent, sphere, maneDark, 0, 0, -0.28, 0.09, 0.09, 0.14);
+
+  finish(root, null);
+
+  let time = 0, gait = 0, jawOpen = 0, chompTimer = 0, gallop = 0, pounce = 0;
+  const model = {
+    mesh: root,
+    reach: 2.6,
+    sound: 'lion',
+    cam: { back: 8.5, up: 3.6, look: 1.4, orbit: 10 },
+    steps: 0,
+    chomp() { chompTimer = 0.3; },
+    update(car, dt) {
+      const speed = Math.abs(car.speed);
+      const move = Math.min(1, speed / 4);
+      time += dt;
+      gallop += ((speed > 12 ? 1 : 0) - gallop) * Math.min(1, dt * 5);
+      gait += car.speed * dt * (2.2 - gallop * 1.0);
+      model.steps = Math.floor(gait / Math.PI);
+
+      // Прыжок: дуга вверх, лапы вытянуты вперёд и назад
+      const P = car.def.physics.lunge;
+      const k = car.lungeTime > 0 ? 1 - car.lungeTime / P.time : 0; // 0..1 в прыжке
+      pounce += ((car.lungeTime > 0 ? 1 : 0) - pounce) * Math.min(1, dt * 12);
+      const arc = car.lungeTime > 0 ? Math.sin(k * Math.PI) * 1.1 : 0;
+
+      body.position.y = arc + Math.abs(Math.sin(gait)) * (0.04 + 0.12 * gallop) * move;
+      body.rotation.x = Math.sin(gait) * 0.12 * gallop * move + (car.lungeTime > 0 ? (k - 0.5) * 0.5 : 0);
+      body.rotation.z = THREE.MathUtils.clamp(-car.steer * speed * 0.01, -0.12, 0.12);
+
+      for (const leg of legs) {
+        const p = gait + (gallop > 0.5 ? leg.gallopPhase : leg.walkPhase);
+        const swing = Math.sin(p) * (0.5 + 0.35 * gallop) * move;
+        const lift = Math.max(0, Math.cos(p)) * 0.6 * move;
+        const stretch = pounce * (leg.front ? -1.1 : 0.9); // в прыжке передние вперёд, задние назад
+        leg.hip.rotation.x = (-swing) * (1 - pounce) + stretch;
+        leg.knee.rotation.x = (leg.front ? lift : -lift * 0.6) * (1 - pounce); // передние поджимаются назад
+      }
+
+      tail.forEach((seg, i) => {
+        seg.rotation.y = Math.sin(time * 2.5 - i * 0.5) * (0.1 + 0.1 * move) - car.steer * 0.08;
+      });
+      head.rotation.y = car.steer * 0.25 + Math.sin(time * 0.6) * 0.1 * (1 - move);
+      head.rotation.x = -0.15 * pounce;
+
+      chompTimer -= dt;
+      let target = pounce > 0.3 ? 0.7 : car.nitroActive ? 0.25 : Math.max(0, Math.sin(time * 0.8)) ** 10 * 0.4;
+      if (chompTimer > 0) target = chompTimer > 0.15 ? 0.7 : 0;
+      jawOpen += (target - jawOpen) * Math.min(1, dt * (chompTimer > 0 ? 25 : 10));
+      jaw.rotation.x = jawOpen;
     },
   };
   return model;

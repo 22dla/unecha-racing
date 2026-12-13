@@ -62,7 +62,7 @@ export class Hud {
       });
       if (close) ctx.closePath();
     };
-    const AREA_COLORS = { arena: '#b49a62', grass: '#6f9a45', water: '#3d7fb8', forest: '#2f5a2a', park: '#3f7a35' };
+    const AREA_COLORS = { arena: '#b49a62', grass: '#6f9a45', meadow: '#7fa84f', scrub: '#5f7f40', farmland: '#a09a5a', flowers: '#c8b850', water: '#3d7fb8', forest: '#2f5a2a', park: '#3f7a35' };
     for (const a of world.map.areas) {
       if (!AREA_COLORS[a.kind]) continue;
       ctx.fillStyle = AREA_COLORS[a.kind];

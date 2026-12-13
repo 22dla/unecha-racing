@@ -8,6 +8,7 @@ const TILE = 300; // здания и деревья режем на тайлы, 
 // Цвет и высота слоя для зон
 const AREA_STYLE = {
   arena: [0xc9b07a, 0.008], residential: [0x7ba354, 0.010], farmland: [0xa9a465, 0.015],
+  meadow: [0x8fb85a, 0.012], flowers: [0xd8c85a, 0.035],
   grass: [0x80ad52, 0.020], park: [0x6ba54a, 0.020], scrub: [0x6e8c49, 0.020],
   wetland: [0x60805a, 0.020], cemetery: [0x648f52, 0.020], forest: [0x456f36, 0.022],
   industrial: [0x8f8c82, 0.025], commercial: [0x9c968b, 0.025],
@@ -84,7 +85,10 @@ export function buildCity(scene, map) {
   }
 
   // alt — высота полёта: здания ниже неё не мешают (Горыныч перелетает валуны)
+  // У поля нет стен, но за край (в лес) не выйти
+  const fence = map.arena?.fence ? map.arena : null;
   function collides(x, z, alt = 0) {
+    if (fence && Math.hypot(x - fence.cx, z - fence.cz) > fence.r) return true;
     const list = buildGrid.get(key(cellOf(x), cellOf(z)));
     if (!list) return false;
     for (const b of list) {
